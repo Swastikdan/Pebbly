@@ -2,115 +2,23 @@
   "version": "7",
   "dialect": "sqlite",
   "entries": [
-    {
-      "idx": 0,
-      "version": "6",
-      "when": 1786817243575,
-      "tag": "0000_dear_warbound",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1786857065846,
-      "tag": "0001_slippery_cammi",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1786857611132,
-      "tag": "0002_cute_bloodstrike",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1786863787987,
-      "tag": "0003_petite_sugar_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1786932208726,
-      "tag": "0004_wise_sabretooth",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1786932529346,
-      "tag": "0005_yellow_rafael_vega",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1787323728174,
-      "tag": "0006_wild_iron_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "6",
-      "when": 1787330470906,
-      "tag": "0007_misty_vance_astro",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "6",
-      "when": 1787660743190,
-      "tag": "0008_wide_shocker",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "6",
-      "when": 1788720395034,
-      "tag": "0010_episode_watched_keyset_indexes",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "6",
-      "when": 1789876897945,
-      "tag": "0011_genre_mode",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "6",
-    {
-      "idx": 11,
-      "version": "6",
-      "when": 1790271555182,
-      "tag": "0012_user_taste_profiles",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "6",
-      "when": 1790306326072,
-      "tag": "0012_motionless_groot",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "6",
-      "when": 1790307582911,
-      "tag": "0013_deep_jimmy_woo",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "6",
-      "when": 1791021018172,
-      "tag": "0014_remove_video_playback_permissions",
-      "breakpoints": true
-    }
-      "breakpoints": true
-    }
+    { "idx": 0, "version": "6", "when": 1786817243575, "tag": "0000_dear_warbound", "breakpoints": true },
+    { "idx": 1, "version": "6", "when": 1786857065846, "tag": "0001_slippery_cammi", "breakpoints": true },
+    { "idx": 2, "version": "6", "when": 1786857611132, "tag": "0002_cute_bloodstrike", "breakpoints": true },
+    { "idx": 3, "version": "6", "when": 1786863787987, "tag": "0003_petite_sugar_man", "breakpoints": true },
+    { "idx": 4, "version": "6", "when": 1786932208726, "tag": "0004_wise_sabretooth", "breakpoints": true },
+    { "idx": 5, "version": "6", "when": 1786932529346, "tag": "0005_yellow_rafael_vega", "breakpoints": true },
+    { "idx": 6, "version": "6", "when": 1787323728174, "tag": "0006_wild_iron_man", "breakpoints": true },
+    { "idx": 7, "version": "6", "when": 1787330470906, "tag": "0007_misty_vance_astro", "breakpoints": true },
+    { "idx": 8, "version": "6", "when": 1787660743190, "tag": "0008_wide_shocker", "breakpoints": true },
+    { "idx": 9, "version": "6", "when": 1788720000000, "tag": "0009_misty_proudstar", "breakpoints": true },
+    { "idx": 10, "version": "6", "when": 1788720395034, "tag": "0010_episode_watched_keyset_indexes", "breakpoints": true },
+    { "idx": 11, "version": "6", "when": 1789876897945, "tag": "0011_genre_mode", "breakpoints": true },
+    { "idx": 12, "version": "6", "when": 1790271555182, "tag": "0012_user_taste_profiles", "breakpoints": true },
+    { "idx": 13, "version": "6", "when": 1790306326072, "tag": "0012_motionless_groot", "breakpoints": true },
+    { "idx": 14, "version": "6", "when": 1790307582911, "tag": "0013_deep_jimmy_woo", "breakpoints": true },
+    { "idx": 15, "version": "6", "when": 1791021018172, "tag": "0014_remove_video_playback_permissions", "breakpoints": true },
+    { "idx": 16, "version": "6", "when": 1791100000000, "tag": "0015_clerk_deletion_retries", "breakpoints": true },
+    { "idx": 17, "version": "6", "when": 1791200000000, "tag": "0016_flux_device_tokens", "breakpoints": true }
   ]
 }

@@ -14,6 +14,15 @@ const Footer = () => {
           {isSignedIn && (
             <>
               <Link
+                to="/connect-flux"
+                className="hover:text-foreground rounded-md px-2.5 py-1.5 transition-colors"
+              >
+                Connect Flux
+              </Link>
+              <span aria-hidden="true" className="text-border/60">
+                ·
+              </span>
+              <Link
                 to="/privacy"
                 className="hover:text-foreground rounded-md px-2.5 py-1.5 transition-colors"
               >

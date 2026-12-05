@@ -84,6 +84,21 @@ export const users = sqliteTable("users", {
   permsRev: integer("perms_rev").default(0).notNull(),
 });
 
+export const fluxDeviceTokens = sqliteTable(
+  "flux_device_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    name: text("name"),
+    createdAt: integer("created_at").notNull(),
+    lastUsedAt: integer("last_used_at"),
+  },
+  (t) => [index("flux_device_tokens_user_idx").on(t.userId, t.createdAt)],
+);
+
 export const watchItems = sqliteTable(
   "watch_items",
   {
