@@ -14,6 +14,10 @@ import { getEnv } from "@/server/env";
 import { hashFluxToken } from "@/server/helpers/flux-token";
 import { fluxDeviceTokenPollSchema } from "@/server/schema/flux";
 
+// Keep the issued token retrievable briefly for the exact secret deviceCode
+// holder in case the mobile app resumes from the browser or drops a response.
+const CONSUMED_REPLAY_WINDOW_MS = 30_000;
+
 export default eventHandler(async (event) => {
   if (getMethod(event) !== "POST") {
     setResponseStatus(event, 405);
@@ -47,6 +51,15 @@ export default eventHandler(async (event) => {
     };
   }
   if (row.consumedAt != null) {
+    if (now - row.consumedAt < CONSUMED_REPLAY_WINDOW_MS && row.issuedToken) {
+      return { status: "approved", token: row.issuedToken };
+    }
+    if (row.issuedToken) {
+      await db
+        .update(fluxLinkCodes)
+        .set({ issuedToken: null })
+        .where(eq(fluxLinkCodes.id, row.id));
+    }
     setResponseStatus(event, 400);
     return {
       status: "consumed",
@@ -57,10 +70,11 @@ export default eventHandler(async (event) => {
     return { status: "authorization_pending" };
   }
 
-  // Atomically consume the issued token so only the polling caller receives it once.
-  const consumed = await db
+  // Stamp consumption on the first pickup; a short replay grace handles
+  // backgrounded mobile poll/deep-link overlaps for the same secret deviceCode.
+  const claimed = await db
     .update(fluxLinkCodes)
-    .set({ issuedToken: null, consumedAt: now })
+    .set({ consumedAt: now })
     .where(
       and(
         eq(fluxLinkCodes.id, row.id),
@@ -70,7 +84,7 @@ export default eventHandler(async (event) => {
     )
     .returning({ issuedToken: fluxLinkCodes.issuedToken });
 
-  const token = consumed[0]?.issuedToken;
+  const token = claimed[0]?.issuedToken ?? row.issuedToken;
   if (!token) {
     setResponseStatus(event, 400);
     return {
