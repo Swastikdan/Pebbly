@@ -3,6 +3,14 @@ import * as v from "valibot";
 import { mediaTypeSchema, progressStatusSchema } from "./common";
 import { createCustomListArgsSchema } from "./lists";
 
+export const fluxDeviceCodeStartSchema = v.object({
+  deviceName: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
+});
+
+export const fluxDeviceTokenPollSchema = v.object({
+  deviceCode: v.pipe(v.string(), v.trim(), v.minLength(16), v.maxLength(128)),
+});
+
 const metadataFields = {
   title: v.optional(v.pipe(v.string(), v.maxLength(500))),
   image: v.optional(v.pipe(v.string(), v.maxLength(2048))),

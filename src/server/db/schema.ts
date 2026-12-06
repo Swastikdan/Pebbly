@@ -99,6 +99,26 @@ export const fluxDeviceTokens = sqliteTable(
   (t) => [index("flux_device_tokens_user_idx").on(t.userId, t.createdAt)],
 );
 
+export const fluxLinkCodes = sqliteTable(
+  "flux_link_codes",
+  {
+    id: text("id").primaryKey(),
+    deviceCodeHash: text("device_code_hash").notNull().unique(),
+    userCode: text("user_code").notNull().unique(),
+    deviceName: text("device_name"),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    issuedToken: text("issued_token"),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    approvedAt: integer("approved_at"),
+    consumedAt: integer("consumed_at"),
+  },
+  (t) => [
+    index("flux_link_codes_expires_idx").on(t.expiresAt),
+    index("flux_link_codes_user_code_idx").on(t.userCode),
+  ],
+);
+
 export const watchItems = sqliteTable(
   "watch_items",
   {
