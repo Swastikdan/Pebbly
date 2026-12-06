@@ -1,8 +1,6 @@
-import type { H3Event } from "h3";
 import { eq } from "drizzle-orm";
 import {
   eventHandler,
-  getHeader,
   getMethod,
   readBody,
   setResponseHeader,
@@ -11,9 +9,9 @@ import {
 import * as v from "valibot";
 
 import { getDb } from "@/server/db/client";
-import { fluxDeviceTokens, users, watchItems } from "@/server/db/schema";
+import { watchItems } from "@/server/db/schema";
 import { getEnv } from "@/server/env";
-import { hashFluxToken, isFluxToken } from "@/server/helpers/flux-token";
+import { authenticateFluxDevice } from "@/server/helpers/flux-device";
 import { createWatchlistSnapshot } from "@/server/helpers/snapshots";
 import {
   bumpWatchlistRev,
@@ -24,31 +22,8 @@ import {
 import { recordWatchlistActivity } from "@/server/helpers/watchlist-activity";
 import { fluxWatchlistUpdateSchema } from "@/server/schema/flux";
 
-async function authenticate(event: H3Event) {
-  const header = getHeader(event, "authorization");
-  if (!header?.toLowerCase().startsWith("bearer ")) return null;
-  const token = header.slice(7).trim();
-  if (!isFluxToken(token)) return null;
-
-  const db = getDb(getEnv());
-  const rows = await db
-    .select({ tokenId: fluxDeviceTokens.id, user: users })
-    .from(fluxDeviceTokens)
-    .innerJoin(users, eq(fluxDeviceTokens.userId, users.id))
-    .where(eq(fluxDeviceTokens.tokenHash, await hashFluxToken(token)))
-    .limit(1);
-  const match = rows[0];
-  if (!match || match.user.isBanned === true) return null;
-
-  await db
-    .update(fluxDeviceTokens)
-    .set({ lastUsedAt: Date.now() })
-    .where(eq(fluxDeviceTokens.id, match.tokenId));
-  return match.user;
-}
-
 export default eventHandler(async (event) => {
-  const user = await authenticate(event);
+  const user = await authenticateFluxDevice(event);
   if (!user) {
     setResponseStatus(event, 401);
     return { error: "Invalid Flux device token." };

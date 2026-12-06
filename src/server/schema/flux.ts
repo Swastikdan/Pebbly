@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
 import { mediaTypeSchema, progressStatusSchema } from "./common";
+import { createCustomListArgsSchema } from "./lists";
 
 const metadataFields = {
   title: v.optional(v.pipe(v.string(), v.maxLength(500))),
@@ -22,3 +23,35 @@ export type FluxWatchlistItem = v.InferOutput<typeof fluxWatchlistItemSchema>;
 export const fluxWatchlistUpdateSchema = v.object({
   items: v.pipe(v.array(fluxWatchlistItemSchema), v.maxLength(100)),
 });
+
+const collectionId = v.pipe(v.string(), v.minLength(1), v.maxLength(100));
+const collectionName = v.pipe(
+  v.string(),
+  v.trim(),
+  createCustomListArgsSchema.entries.name,
+);
+const identityFields = {
+  tmdbId: fluxWatchlistItemSchema.entries.tmdbId,
+  mediaType: mediaTypeSchema,
+};
+
+export const fluxCollectionChangeSchema = v.variant("op", [
+  v.object({ op: v.literal("create"), id: collectionId, name: collectionName }),
+  v.object({ op: v.literal("rename"), id: collectionId, name: collectionName }),
+  v.object({ op: v.literal("delete"), id: collectionId }),
+  v.object({
+    op: v.literal("add"),
+    id: collectionId,
+    item: v.object({ ...identityFields, ...metadataFields }),
+  }),
+  v.object({
+    op: v.literal("remove"),
+    id: collectionId,
+    item: v.object(identityFields),
+  }),
+  v.object({
+    op: v.literal("reorder"),
+    id: collectionId,
+    items: v.pipe(v.array(v.object(identityFields)), v.maxLength(1000)),
+  }),
+]);
