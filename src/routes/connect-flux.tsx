@@ -4,7 +4,10 @@ import { Image } from "@unpic/react";
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import type { FluxDeviceTokenSummary } from "@/server/fns/flux";
+import type {
+  FluxDeviceTokenSummary,
+  FluxLinkCodeInfo,
+} from "@/server/fns/flux";
 import { GoBack } from "@/components/go-back";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -13,22 +16,33 @@ import {
   Bookmark,
   CheckCircle2,
   Clock,
-  Copy,
   ExternalLink,
   ListOrdered,
   Play,
   ShieldCheck,
   Trash2,
 } from "@/components/ui/hugeicons";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  createFluxDeviceToken,
+  approveFluxDeviceCode,
+  getFluxLinkCodeInfo,
   listFluxDeviceTokens,
   revokeFluxDeviceToken,
 } from "@/server/fns/flux";
 import { unwrap } from "@/server/schema/common";
 
+type ConnectFluxSearch = {
+  code?: string;
+};
+
 export const Route = createFileRoute("/connect-flux")({
+  validateSearch: (search: Record<string, unknown>): ConnectFluxSearch => ({
+    code:
+      typeof search.code === "string" && search.code.trim()
+        ? search.code.trim()
+        : undefined,
+  }),
   component: ConnectFluxPage,
   head: () => ({
     meta: [
@@ -46,19 +60,19 @@ function formatDate(value: number | null) {
   return value ? new Date(value).toLocaleString() : "Never";
 }
 
-function deviceName() {
-  if (typeof navigator === "undefined") return "Flux";
-  const ua = navigator.userAgent;
-  if (/Android/i.test(ua)) return "Flux on Android";
-  if (/iPhone|iPad|iPod/i.test(ua)) return "Flux on iPhone";
-  if (/Macintosh/i.test(ua)) return "Flux on Mac";
-  if (/Windows/i.test(ua)) return "Flux on Windows";
-  return "Flux";
+function formatCodeInput(value: string) {
+  const cleaned = value
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .toUpperCase()
+    .slice(0, 8);
+  return cleaned.length > 4
+    ? `${cleaned.slice(0, 4)}-${cleaned.slice(4)}`
+    : cleaned;
 }
 
-function appLink(token: string) {
+function returnToAppLink() {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const params = new URLSearchParams({ token, url: origin });
+  const params = new URLSearchParams({ linked: "1", url: origin });
   return `flux://pebbly?${params.toString()}`;
 }
 
@@ -107,18 +121,23 @@ function AppTile({
 
 function ConnectFluxPage() {
   const navigate = useNavigate();
+  const { code: queryCode } = Route.useSearch();
   const { isLoaded, isSignedIn } = useUser();
-  const [created, setCreated] = useState<{
-    id: string;
-    token: string;
-  } | null>(null);
+  const [enteredCode, setEnteredCode] = useState(() =>
+    queryCode ? formatCodeInput(queryCode) : "",
+  );
+  const [codeInfo, setCodeInfo] = useState<FluxLinkCodeInfo | null>(null);
+  const [approvedDevice, setApprovedDevice] = useState<string | null>(null);
   const [tokens, setTokens] = useState<FluxDeviceTokenSummary[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  useEffect(() => {
+    if (queryCode) setEnteredCode(formatCodeInput(queryCode));
+  }, [queryCode]);
+
+  const refreshDevices = useCallback(async () => {
     setDevicesLoading(true);
     try {
       setTokens(await unwrap(listFluxDeviceTokens()));
@@ -134,54 +153,60 @@ function ConnectFluxPage() {
   }, []);
 
   useEffect(() => {
-    if (isSignedIn) void refresh();
-    else if (isLoaded) {
-      setCreated(null);
-      setTokens([]);
+    if (!isSignedIn) {
+      if (isLoaded) {
+        setTokens([]);
+        setCodeInfo(null);
+        setApprovedDevice(null);
+      }
+      return;
     }
-  }, [isLoaded, isSignedIn, refresh]);
+    void refreshDevices();
+  }, [isLoaded, isSignedIn, refreshDevices]);
 
-  // Returning from the Flux app lands here again; refresh so the new token
-  // switches from "Waiting" to "Active" without a manual reload.
+  useEffect(() => {
+    if (!isSignedIn || !queryCode) {
+      setCodeInfo(null);
+      return;
+    }
+    let live = true;
+    void unwrap(getFluxLinkCodeInfo({ data: { userCode: queryCode } }))
+      .then((info) => {
+        if (live) setCodeInfo(info);
+      })
+      .catch(() => {
+        if (live) setCodeInfo(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [isSignedIn, queryCode]);
+
   useEffect(() => {
     if (!isSignedIn) return;
-    const onFocus = () => void refresh();
+    const onFocus = () => void refreshDevices();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [isSignedIn, refresh]);
+  }, [isSignedIn, refreshDevices]);
 
-  const generate = async () => {
+  const approve = async (targetCode: string) => {
     setBusy(true);
     setError(null);
-    setCopied(false);
     try {
       const result = await unwrap(
-        createFluxDeviceToken({ data: { name: deviceName() } }),
+        approveFluxDeviceCode({ data: { userCode: targetCode } }),
       );
-      setCreated({ id: result.summary.id, token: result.token });
+      setApprovedDevice(result.summary.name ?? "Flux");
       setTokens((current) => [result.summary, ...current]);
-
-      // Hand off to the Flux app on phones. Desktop browsers have no app to
-      // open, so they keep the token fallback instead of a dead redirect.
-      if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      if (queryCode && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
         window.setTimeout(() => {
-          window.location.href = appLink(result.token);
-        }, 250);
+          window.location.href = returnToAppLink();
+        }, 200);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not link Flux.");
     } finally {
       setBusy(false);
-    }
-  };
-
-  const copyToken = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setError("Could not copy the token. Select it and copy it manually.");
     }
   };
 
@@ -191,7 +216,6 @@ function ConnectFluxPage() {
     try {
       await unwrap(revokeFluxDeviceToken({ data: { id } }));
       setTokens((current) => current.filter((entry) => entry.id !== id));
-      if (created?.id === id) setCreated(null);
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not revoke access.",
@@ -209,7 +233,17 @@ function ConnectFluxPage() {
     );
   }
 
-  const linked = Boolean(created) && isSignedIn;
+  const activeQueryCode = queryCode ? formatCodeInput(queryCode) : null;
+  const codeStatus = codeInfo?.status;
+  const queryCodeUnavailable =
+    Boolean(activeQueryCode) &&
+    codeInfo != null &&
+    codeStatus !== "pending" &&
+    !approvedDevice;
+  const cleanLength = enteredCode.replace(/[^A-Z0-9]/g, "").length;
+  const isPhoneBrowser =
+    typeof navigator !== "undefined" &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   return (
     <main className="animate-fade-in-up mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
@@ -227,8 +261,8 @@ function ConnectFluxPage() {
         </p>
         <h1 className="text-h1 mt-3">Connect Flux</h1>
         <p className="text-muted-foreground mt-3 max-w-lg text-sm leading-relaxed">
-          Link your Pebbly account to the Flux app. Your library keeps working
-          in Pebbly, and Flux gets a copy it can read and update.
+          Approve your Flux phone or TV session here to keep your watchlist,
+          watch statuses, and collections in sync.
         </p>
       </header>
 
@@ -259,55 +293,81 @@ function ConnectFluxPage() {
             </div>
             <span className="text-meta text-muted-foreground">Sync</span>
           </div>
-          <AppTile label="Flux" dark>
+          <AppTile
+            label={codeInfo?.deviceName ?? approvedDevice ?? "Flux"}
+            dark
+          >
             <Play className="size-6" aria-hidden="true" />
           </AppTile>
         </div>
 
-        {linked && created ? (
+        {approvedDevice && isSignedIn ? (
           <div className="px-6 py-8 text-center sm:px-8">
             <div className="text-success-foreground bg-success/10 mx-auto flex size-12 items-center justify-center rounded-full">
               <CheckCircle2 className="size-6" aria-hidden="true" />
             </div>
-            <h2 className="text-h2 mt-4">Flux is ready to link</h2>
+            <h2 className="text-h2 mt-4">{approvedDevice} is linked</h2>
             <p className="text-muted-foreground mx-auto mt-2 max-w-sm text-sm leading-relaxed">
-              Open Flux to finish. If the app does not open, use the device
-              token below.
+              Your app finishes connecting automatically. You can return to Flux
+              now.
             </p>
-            <a
-              href={appLink(created.token)}
-              aria-label="Open Flux with this device token"
-              className={buttonVariants({ size: "lg", className: "mt-5" })}
-            >
-              Open Flux
-              <ExternalLink aria-hidden="true" className="size-4" />
-            </a>
-            <details className="border-border/60 bg-secondary/20 mt-6 rounded-lg border p-4 text-left">
-              <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium transition-colors">
-                Use a device token instead
-              </summary>
-              <p className="text-muted-foreground mt-3 text-xs leading-relaxed">
-                In Flux, open Settings → Pebbly sync, paste this token, and
-                connect. It is shown only once.
-              </p>
-              <code className="bg-secondary mt-3 block rounded-md p-3 text-xs break-all">
-                {created.token}
-              </code>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="mt-3"
-                onClick={() => void copyToken(created.token)}
+            {isPhoneBrowser && queryCode ? (
+              <a
+                href={returnToAppLink()}
+                className={buttonVariants({ size: "lg", className: "mt-5" })}
               >
-                <Copy aria-hidden="true" className="size-3.5" />
-                {copied ? "Copied" : "Copy token"}
-              </Button>
-            </details>
+                Open Flux
+                <ExternalLink aria-hidden="true" className="size-4" />
+              </a>
+            ) : null}
           </div>
         ) : (
           <>
             <div className="px-5 py-5 sm:px-6">
+              {activeQueryCode ? (
+                <div className="border-border/70 bg-secondary/35 mb-5 rounded-xl border p-4 text-center">
+                  <p className="text-label text-muted-foreground">
+                    {codeInfo?.deviceName
+                      ? `Confirm code for ${codeInfo.deviceName}`
+                      : "Confirm linking code"}
+                  </p>
+                  <p className="mt-1.5 font-mono text-2xl font-bold tracking-[0.18em]">
+                    {activeQueryCode}
+                  </p>
+                  {queryCodeUnavailable ? (
+                    <p className="text-destructive mt-2 text-xs">
+                      {codeStatus === "expired"
+                        ? "This code has expired. Request a new code in Flux."
+                        : codeStatus === "approved"
+                          ? "This code has already been used."
+                          : "This linking code is invalid."}
+                    </p>
+                  ) : null}
+                </div>
+              ) : isSignedIn ? (
+                <div className="mb-5 space-y-2">
+                  <label
+                    htmlFor="flux-link-code"
+                    className="text-sm font-medium"
+                  >
+                    Enter the 8-character code shown on Flux
+                  </label>
+                  <Input
+                    id="flux-link-code"
+                    value={enteredCode}
+                    onChange={(event) =>
+                      setEnteredCode(formatCodeInput(event.target.value))
+                    }
+                    placeholder="ABCD-1234"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={9}
+                    className="text-center font-mono text-lg tracking-[0.18em] uppercase"
+                  />
+                </div>
+              ) : null}
+
               <h2 className="text-h3">What Flux can access</h2>
               <ul className="mt-4 grid gap-3.5">
                 {SYNC_SCOPE.map((item) => (
@@ -354,10 +414,10 @@ function ConnectFluxPage() {
                   <Button
                     type="button"
                     loading={busy}
-                    disabled={busy}
-                    onClick={() => void generate()}
+                    disabled={busy || queryCodeUnavailable || cleanLength !== 8}
+                    onClick={() => void approve(activeQueryCode ?? enteredCode)}
                   >
-                    Link Flux
+                    Approve &amp; Link
                   </Button>
                 ) : (
                   <SignInButton mode="modal">

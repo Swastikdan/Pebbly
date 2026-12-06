@@ -1,15 +1,19 @@
 import { createServerFn } from "@tanstack/react-start";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { ApiResult } from "../schema/common";
-import { fluxDeviceTokens } from "../db/schema";
-import { generateFluxToken, hashFluxToken } from "../helpers/flux-token";
-import { ok } from "../schema/common";
+import { fluxDeviceTokens, fluxLinkCodes } from "../db/schema";
+import {
+  generateFluxToken,
+  hashFluxToken,
+  normalizeUserCode,
+} from "../helpers/flux-token";
+import { fail, ok } from "../schema/common";
 import { authedFn, WRITE_RATE_LIMIT } from "./rpc";
 
-const createArgsSchema = v.object({
-  name: v.optional(v.pipe(v.string(), v.maxLength(80))),
+const linkCodeArgsSchema = v.object({
+  userCode: v.pipe(v.string(), v.trim(), v.minLength(4), v.maxLength(24)),
 });
 
 const revokeArgsSchema = v.object({
@@ -23,8 +27,61 @@ export type FluxDeviceTokenSummary = {
   lastUsedAt: number | null;
 };
 
-export const createFluxDeviceToken = createServerFn({ method: "POST" })
-  .validator(createArgsSchema)
+export type FluxLinkCodeInfo = {
+  status: "pending" | "approved" | "expired" | "invalid";
+  deviceName: string | null;
+  userCode: string | null;
+};
+
+export const getFluxLinkCodeInfo = createServerFn({ method: "POST" })
+  .validator(linkCodeArgsSchema)
+  .handler(({ data }) =>
+    authedFn(
+      { mode: "require" },
+      data,
+      async ({ db }): Promise<ApiResult<FluxLinkCodeInfo>> => {
+        const normalized = normalizeUserCode(data.userCode);
+        if (!normalized) {
+          return ok({ status: "invalid", deviceName: null, userCode: null });
+        }
+        const [row] = await db
+          .select({
+            userCode: fluxLinkCodes.userCode,
+            deviceName: fluxLinkCodes.deviceName,
+            expiresAt: fluxLinkCodes.expiresAt,
+            approvedAt: fluxLinkCodes.approvedAt,
+          })
+          .from(fluxLinkCodes)
+          .where(eq(fluxLinkCodes.userCode, normalized))
+          .limit(1);
+        if (!row) {
+          return ok({ status: "invalid", deviceName: null, userCode: null });
+        }
+        if (row.expiresAt < Date.now()) {
+          return ok({
+            status: "expired",
+            deviceName: row.deviceName,
+            userCode: row.userCode,
+          });
+        }
+        if (row.approvedAt != null) {
+          return ok({
+            status: "approved",
+            deviceName: row.deviceName,
+            userCode: row.userCode,
+          });
+        }
+        return ok({
+          status: "pending",
+          deviceName: row.deviceName,
+          userCode: row.userCode,
+        });
+      },
+    ),
+  );
+
+export const approveFluxDeviceCode = createServerFn({ method: "POST" })
+  .validator(linkCodeArgsSchema)
   .handler(({ data }) =>
     authedFn(
       { mode: "require", rateLimit: WRITE_RATE_LIMIT },
@@ -33,15 +90,66 @@ export const createFluxDeviceToken = createServerFn({ method: "POST" })
         db,
         user,
       }): Promise<
-        ApiResult<{ token: string; summary: FluxDeviceTokenSummary }>
+        ApiResult<{ summary: FluxDeviceTokenSummary; userCode: string }>
       > => {
+        const normalized = normalizeUserCode(data.userCode);
+        if (!normalized) {
+          return fail(
+            "BAD_REQUEST",
+            "Enter the 8-character code shown on Flux.",
+          );
+        }
+
+        const now = Date.now();
+        const [existing] = await db
+          .select()
+          .from(fluxLinkCodes)
+          .where(eq(fluxLinkCodes.userCode, normalized))
+          .limit(1);
+        if (!existing) {
+          return fail(
+            "NOT_FOUND",
+            "That code was not found. Request a new code in Flux.",
+          );
+        }
+        if (existing.expiresAt < now) {
+          return fail(
+            "CONFLICT",
+            "That linking code expired. Request a new code in Flux.",
+          );
+        }
+        if (existing.approvedAt != null || existing.consumedAt != null) {
+          return fail("CONFLICT", "That linking code was already approved.");
+        }
+
         const token = generateFluxToken();
         const summary: FluxDeviceTokenSummary = {
           id: crypto.randomUUID(),
-          name: data.name?.trim() || "Flux",
-          createdAt: Date.now(),
+          name: existing.deviceName?.trim() || "Flux",
+          createdAt: now,
           lastUsedAt: null,
         };
+        const updated = await db
+          .update(fluxLinkCodes)
+          .set({
+            userId: user.id,
+            issuedToken: token,
+            approvedAt: now,
+          })
+          .where(
+            and(
+              eq(fluxLinkCodes.id, existing.id),
+              isNull(fluxLinkCodes.approvedAt),
+              isNull(fluxLinkCodes.consumedAt),
+              gt(fluxLinkCodes.expiresAt, now),
+            ),
+          )
+          .returning({ id: fluxLinkCodes.id });
+
+        if (!updated.length) {
+          return fail("CONFLICT", "That linking code is no longer valid.");
+        }
+
         await db.insert(fluxDeviceTokens).values({
           id: summary.id,
           userId: user.id,
@@ -49,7 +157,8 @@ export const createFluxDeviceToken = createServerFn({ method: "POST" })
           name: summary.name,
           createdAt: summary.createdAt,
         });
-        return ok({ token, summary });
+
+        return ok({ summary, userCode: normalized });
       },
     ),
   );
