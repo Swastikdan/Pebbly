@@ -9,6 +9,7 @@ trustPolicyExclude:
 overrides:
   "uuid@<11.1.1": ">=11.1.1"
   "esbuild@<0.25.0": ">=0.25.0"
+  "dompurify@<3.5.0": ">=3.5.0"
   # rolldown 1.2.5 has a circular-chunk initialization regression that emits
   # SSR chunks calling a top-level `var` (createSsrRpc) before it is assigned,
   # producing "TypeError: createSsrRpc is not a function" (HTTP 500 on every

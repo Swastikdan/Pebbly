@@ -94,6 +94,11 @@ const SYNC_SCOPE = [
   },
 ] as const;
 
+function formatDeviceLabel(value: string | null | undefined) {
+  const cleaned = value?.trim().replace(/\bFlux Beta\b/gi, "Flux");
+  return cleaned || "Flux";
+}
+
 function AppTile({
   label,
   children,
@@ -104,17 +109,17 @@ function AppTile({
   dark?: boolean;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex w-20 flex-col items-center gap-2 text-center">
       <div
         className={
           dark
-            ? "bg-primary text-primary-foreground flex size-14 items-center justify-center rounded-2xl shadow-sm"
-            : "border-border bg-card flex size-14 items-center justify-center rounded-2xl border shadow-sm"
+            ? "bg-primary text-primary-foreground flex size-14 shrink-0 items-center justify-center rounded-2xl shadow-sm"
+            : "border-border bg-card flex size-14 shrink-0 items-center justify-center rounded-2xl border shadow-sm"
         }
       >
         {children}
       </div>
-      <span className="text-label text-foreground">{label}</span>
+      <span className="text-label text-foreground leading-none">{label}</span>
     </div>
   );
 }
@@ -196,7 +201,7 @@ function ConnectFluxPage() {
       const result = await unwrap(
         approveFluxDeviceCode({ data: { userCode: targetCode } }),
       );
-      setApprovedDevice(result.summary.name ?? "Flux");
+      setApprovedDevice(formatDeviceLabel(result.summary.name));
       setTokens((current) => [result.summary, ...current]);
       if (queryCode && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
         window.setTimeout(() => {
@@ -252,14 +257,7 @@ function ConnectFluxPage() {
       </div>
 
       <header>
-        <p className="text-label text-muted-foreground flex items-center gap-1.5">
-          <span
-            className="bg-success size-1.5 rounded-full"
-            aria-hidden="true"
-          />
-          Two-way sync
-        </p>
-        <h1 className="text-h1 mt-3">Connect Flux</h1>
+        <h1 className="text-h1">Connect Flux</h1>
         <p className="text-muted-foreground mt-3 max-w-lg text-sm leading-relaxed">
           Approve your Flux phone or TV session here to keep your watchlist,
           watch statuses, and collections in sync.
@@ -267,23 +265,23 @@ function ConnectFluxPage() {
       </header>
 
       <section className="border-border bg-card mt-8 overflow-hidden rounded-2xl border">
-        <div className="border-border/60 from-secondary/40 to-card flex items-center justify-center gap-5 border-b bg-linear-to-b px-6 py-8 sm:gap-6">
+        <div className="border-border/60 from-secondary/40 to-card flex items-start justify-center gap-3 border-b bg-linear-to-b px-6 py-8 sm:gap-5">
           <AppTile label="Pebbly">
             <Image
               src="/logo.svg"
               alt=""
-              width={30}
-              height={30}
-              className="size-7"
+              width={28}
+              height={28}
+              className="block size-7"
             />
           </AppTile>
-          <div className="flex flex-col items-center gap-1.5">
-            <div className="flex items-center">
+          <div className="flex flex-col items-center gap-2">
+            <div className="flex h-14 items-center justify-center">
               <span
                 className="bg-border/80 h-px w-5 sm:w-7"
                 aria-hidden="true"
               />
-              <span className="border-border bg-card text-muted-foreground flex size-8 items-center justify-center rounded-full border">
+              <span className="border-border bg-card text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-full border">
                 <ArrowRightLeft className="size-4" aria-hidden="true" />
               </span>
               <span
@@ -291,13 +289,12 @@ function ConnectFluxPage() {
                 aria-hidden="true"
               />
             </div>
-            <span className="text-meta text-muted-foreground">Sync</span>
+            <span className="text-meta text-muted-foreground leading-none">
+              Sync
+            </span>
           </div>
-          <AppTile
-            label={codeInfo?.deviceName ?? approvedDevice ?? "Flux"}
-            dark
-          >
-            <Play className="size-6" aria-hidden="true" />
+          <AppTile label="Flux" dark>
+            <Play className="size-6 translate-x-0.5" aria-hidden="true" />
           </AppTile>
         </div>
 
@@ -328,7 +325,7 @@ function ConnectFluxPage() {
                 <div className="border-border/70 bg-secondary/35 mb-5 rounded-xl border p-4 text-center">
                   <p className="text-label text-muted-foreground">
                     {codeInfo?.deviceName
-                      ? `Confirm code for ${codeInfo.deviceName}`
+                      ? `Confirm code for ${formatDeviceLabel(codeInfo.deviceName)}`
                       : "Confirm linking code"}
                   </p>
                   <p className="mt-1.5 font-mono text-2xl font-bold tracking-[0.18em]">
@@ -481,7 +478,7 @@ function ConnectFluxPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-sm font-medium">
-                        {entry.name ?? "Flux"}
+                        {formatDeviceLabel(entry.name)}
                       </p>
                       {entry.lastUsedAt ? (
                         <Badge variant="success" size="sm">
@@ -506,7 +503,7 @@ function ConnectFluxPage() {
                     size="sm"
                     disabled={busy}
                     onClick={() => void revoke(entry.id)}
-                    aria-label={`Revoke ${entry.name ?? "Flux"}`}
+                    aria-label={`Revoke ${formatDeviceLabel(entry.name)}`}
                   >
                     <Trash2 aria-hidden="true" className="size-3.5" />
                     Revoke
