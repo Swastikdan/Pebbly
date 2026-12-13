@@ -22,6 +22,7 @@ import type { ProgressStatus } from "@/domain/watchlist";
 import type { CollectionPagePayload } from "@/server/fns/list-collections";
 import { DefaultLoader } from "@/components/default-loader";
 import { DefaultNotFoundComponent } from "@/components/default-not-found";
+import { FindSimilar } from "@/components/discovery/find-similar";
 import { GoBack } from "@/components/go-back";
 import { ShareButton } from "@/components/share-button";
 import { Button } from "@/components/ui/button";
@@ -744,6 +745,18 @@ export function CollectionPage({ listId }: { listId: string }) {
           aria-label="Search this collection"
           className="h-9 min-w-44 flex-1"
         />
+        {filtered.length > 0 && (
+          <FindSimilar
+            getTitles={() =>
+              filtered.map(({ item }) => ({
+                mediaType: item.mediaType,
+                tmdbId: item.tmdbId,
+                title: item.title || `Title #${item.tmdbId}`,
+                year: Number(item.release_date?.slice(0, 4)) || undefined,
+              }))
+            }
+          />
+        )}
         {canManage && visibleItems.length > 0 && (
           <Button
             type="button"

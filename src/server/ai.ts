@@ -18,7 +18,7 @@ export type { Recommendation };
 // the native `AI` binding with JSON mode, so recommendations execute on the edge
 // without depending on external API keys or third-party region restrictions.
 
-const WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
+export const WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 const WORKERS_AI_TIMEOUT_MS = 30_000;
 // A 30-title response with reasoning can exceed 2048 tokens; a truncated
 // response is invalid JSON and fails the whole generation.
@@ -155,7 +155,7 @@ const WORKERS_AI_RESPONSE_FORMAT = {
   json_schema: RECOMMENDATIONS_JSON_SCHEMA,
 };
 
-function extractWorkersAiText(response: unknown): string {
+export function extractWorkersAiText(response: unknown): string {
   if (!response || typeof response !== "object") return "";
   const body = response as Record<string, unknown>;
 

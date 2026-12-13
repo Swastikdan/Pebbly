@@ -88,10 +88,8 @@ export const queryKeys = {
   recommendations: {
     history: (userId?: string) =>
       ["recommendations", "history", userId ?? "anonymous"] as const,
-    homepage: (userId?: string) =>
-      ["recommendations", "homepage", userId ?? "anonymous"] as const,
-    feedback: (userId?: string) =>
-      ["recommendations", "feedback", userId ?? "anonymous"] as const,
+    preferences: (userId: string) =>
+      ["recommendations", "discover-preferences", userId] as const,
     tasteProfile: (userId?: string) =>
       ["recommendations", "taste-profile", userId ?? "anonymous"] as const,
   },

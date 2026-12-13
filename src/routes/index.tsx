@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { DailyPickButton } from "@/components/daily-pick";
+import { DiscoverEntry } from "@/components/discovery/entry";
 import { TrendingDayMovies } from "@/components/homepage-media";
 import { MediaSkeletonList } from "@/components/media-skeleton-list";
 import { LazySection } from "@/components/ui/lazy-section";
@@ -22,9 +23,9 @@ import { tmdbSrcSet } from "@/lib/tmdb-image";
 // logic) is split into separate chunks and only fetched when the
 // `LazySection` intersects or the tab becomes active. This cuts script
 // evaluation (806ms) and the 143 KiB 1st-party unused JS.
-const HomepageRecommendations = lazy(() =>
-  import("@/components/homepage-recommendations").then((m) => ({
-    default: m.HomepageRecommendations,
+const DiscoverRail = lazy(() =>
+  import("@/components/discovery/home-rail").then((m) => ({
+    default: m.DiscoverRail,
   })),
 );
 const BecauseYouWatched = lazy(() =>
@@ -119,7 +120,8 @@ function HomePage() {
             <SearchBar />
           </Suspense>
 
-          <div className="mt-4 flex justify-center">
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <DiscoverEntry />
             <DailyPickButton />
           </div>
         </div>
@@ -150,8 +152,6 @@ function HomePage() {
               </Suspense>
             </TabsPanel>
           </Tabs>
-
-          <BecauseYouWatchedSection />
 
           <RecommendationsSection />
 
@@ -245,14 +245,14 @@ function HomePage() {
 
 function RecommendationsSection() {
   const { isSignedIn, isLoaded, user } = useUser();
-  const { hasFeature } = usePermissions();
+  const { features, loading } = usePermissions();
 
-  // Do not reserve a placeholder for signed-out visitors. During Clerk's
-  // logout transition, isSignedIn and user can update in separate renders;
-  // requiring both prevents the LazySection from leaving a 300px gap.
-  if (!isLoaded || !isSignedIn || !user || !hasFeature("ai-recommendations")) {
-    return null;
+  // Never mount the watch-history rail while Discover access is unresolved.
+  if (!isLoaded || loading) return null;
+  if (!isSignedIn || features["ai-recommendations"] === false) {
+    return <BecauseYouWatchedSection />;
   }
+  if (!user || !features["ai-recommendations"]) return null;
 
   return (
     <LazySection
@@ -264,19 +264,14 @@ function RecommendationsSection() {
       <Suspense
         fallback={<MediaSkeletonList cardType="horizontal" count={6} />}
       >
-        <HomepageRecommendations />
+        <DiscoverRail key={user.id} />
       </Suspense>
     </LazySection>
   );
 }
 
 function BecauseYouWatchedSection() {
-  const { isLoaded } = useUser();
-  const { allMediaStates, loading } = useAllMediaStates();
-
-  if (!isLoaded && loading) {
-    return null;
-  }
+  const { allMediaStates } = useAllMediaStates();
 
   if (allMediaStates.length === 0) {
     return null;

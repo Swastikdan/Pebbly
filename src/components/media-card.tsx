@@ -1,10 +1,9 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import type { MediaType } from "@/domain/media";
 import { AutoScrollTitle } from "@/components/ui/auto-scroll-title";
 import { Badge } from "@/components/ui/badge";
-import { ThumbsDown, ThumbsUp } from "@/components/ui/hugeicons";
 import { Star, XIcon } from "@/components/ui/icons";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -84,15 +83,8 @@ interface MediaCardSpecificProps extends BaseCardProps {
   isContinueWatching?: boolean;
   overview?: string;
   priority?: boolean;
-  relevanceScore?: number;
+
   hideWatchlistButton?: boolean;
-  isRecommended?: boolean;
-  feedbackActions?: {
-    onMoreLikeThis: () => void;
-    onNotThis: (options?: { onRestore?: () => void }) => void;
-    isLiked?: boolean;
-    isDisliked?: boolean;
-  };
 }
 
 interface PersonCardSpecificProps extends BaseCardProps {
@@ -165,8 +157,6 @@ const BaseMediaCard = memo((props: BaseMediaCardProps) => {
     continueWatchingPlay = true,
     children,
     hideWatchlistButton,
-    isRecommended,
-    feedbackActions,
   } = props;
 
   const destination = mediaDetailRoute({
@@ -177,19 +167,7 @@ const BaseMediaCard = memo((props: BaseMediaCardProps) => {
   });
 
   const [removed, setRemoved] = useState(false);
-  const [optimisticLiked, setOptimisticLiked] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    void feedbackActions?.isLiked;
-    setOptimisticLiked(null);
-  }, [feedbackActions?.isLiked]);
-
   if (removed) return null;
-
-  const isLiked =
-    optimisticLiked !== null
-      ? optimisticLiked
-      : Boolean(feedbackActions?.isLiked);
 
   return (
     <div className={cn("group relative", containerClassName)}>
@@ -220,12 +198,6 @@ const BaseMediaCard = memo((props: BaseMediaCardProps) => {
           <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/0 to-black/0" />
           <div className="absolute inset-0 bg-linear-to-t from-black/10 via-transparent to-transparent opacity-0 transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-100" />
 
-          {isRecommended && (
-            <Badge className="absolute start-2 top-2 rounded-md border-0 bg-blue-600/90 px-2 py-1 text-[10px] font-medium text-white">
-              Recommended
-            </Badge>
-          )}
-
           {rating > 0 && (
             <Badge className="text-meta absolute start-2 bottom-2 flex items-center gap-1.5 rounded-md border-0 bg-black/90 px-2 py-2.75 text-white sm:bg-black/60">
               <Star
@@ -250,7 +222,6 @@ const BaseMediaCard = memo((props: BaseMediaCardProps) => {
         className={cn(
           "absolute end-2 top-2 z-10 flex items-center gap-1.5",
           actionsClassName,
-          (isLiked || feedbackActions?.isLiked) && "!opacity-100",
         )}
       >
         {isContinueWatching && (
@@ -286,60 +257,12 @@ const BaseMediaCard = memo((props: BaseMediaCardProps) => {
             }
           />
         )}
-        {feedbackActions && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              title={isLiked ? "More like this (saved)" : "More like this"}
-              aria-label={`More like this: ${title}`}
-              aria-pressed={isLiked}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setOptimisticLiked(!isLiked);
-                feedbackActions.onMoreLikeThis();
-              }}
-              className={cn(
-                "pressable flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border transition-[color,background-color,border-color,transform] duration-150 active:scale-95",
-                isLiked
-                  ? "border-emerald-600 bg-emerald-600 text-white"
-                  : "border-neutral-700 bg-black/70 text-white/90 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white",
-              )}
-            >
-              <ThumbsUp
-                aria-hidden="true"
-                className={cn("size-3.5", isLiked && "fill-current")}
-              />
-            </button>
-            <button
-              type="button"
-              title="Not for me"
-              aria-label={`Not this: ${title}`}
-              aria-pressed={feedbackActions.isDisliked}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setRemoved(true);
-                feedbackActions.onNotThis({
-                  onRestore: () => setRemoved(false),
-                });
-              }}
-              className={cn(
-                "pressable hover:border-destructive hover:bg-destructive flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-neutral-700 bg-black/70 text-white/90 transition-[color,background-color,border-color,transform] duration-150 hover:text-white active:scale-95",
-                feedbackActions.isDisliked &&
-                  "border-destructive bg-destructive text-white",
-              )}
-            >
-              <ThumbsDown aria-hidden="true" className="size-3.5" />
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );
 });
 const HorizontalCard = memo((props: MediaCardSpecificProps) => {
-  const { title, image, media_type, release_date, relevanceScore } = props;
+  const { title, image, media_type, release_date } = props;
 
   const formattedTitle = formatMediaTitle.encode(title);
   // Use LQ (w185) as `src` fallback so the initial download on 1x phones
@@ -373,23 +296,6 @@ const HorizontalCard = memo((props: MediaCardSpecificProps) => {
         <div className="flex min-h-4 items-center gap-1.5">
           {year && (
             <span className="text-meta text-muted-foreground">{year}</span>
-          )}
-          {year && relevanceScore && (
-            <span className="text-muted-foreground/30">•</span>
-          )}
-          {relevanceScore && (
-            <span
-              className={cn(
-                "text-[11px] font-semibold tabular-nums",
-                relevanceScore >= 80
-                  ? "text-emerald-700 dark:text-emerald-400"
-                  : relevanceScore >= 60
-                    ? "text-amber-700 dark:text-amber-400"
-                    : "text-muted-foreground",
-              )}
-            >
-              {relevanceScore}% Match
-            </span>
           )}
         </div>
       </div>

@@ -177,8 +177,7 @@ The rest of the data layer sits beside it:
 - `src/lib/data/watchlist-queries.ts`, TanStack Query fns for watchlist data
   (list, tracked ids, media state, episodes). Every server response passes
   through the journal reconciler before entering the cache. Feature hooks
-  consume these instead of calling raw fns, which also guarantees the
-  recommendations page's custom-list fetches are journal-reconciled.
+  consume these instead of calling raw fns.
 
 ## 6. Feature hooks (`src/hooks/`)
 
@@ -189,16 +188,8 @@ The rest of the data layer sits beside it:
   including the local→remote promotion on sign-in (~440 lines).
 - `use-custom-lists.ts`, custom-list reads + mutations (delegates to the
   repository).
-- `use-recommendations.ts`, AI recommendation queries/mutations (history,
-  generate, feedback). Caps its exclusion list at `MAX_EXCLUDE_TMDB_IDS`
-  (= 1000, defined server-side) before sending.
-- `use-tmdb-verification.ts`, verifies AI-suggested titles against TMDB:
-  `useTmdbData` (direct fetch by id), `useTmdbSearchFallback` (search with
-  `titlesMatch` normalization), and `normalizeTmdbData`.
-- `use-resolved-recommendation.ts`, the resolution machine used by
-  recommendation cards: verify the suggested tmdbId (title match + rating +
-  poster), fall back to search; pass `enabled: false` for entries already
-  backed by verified cached data.
+- `src/components/discovery/use-discovery.ts` manages requests, cancellation,
+  follow-ups, temporary feedback and a 30-minute inactivity reset in page memory.
 - `use-daily-pick.ts`, orchestrates "Tonight's Pick": two gated trending/
   popular-TV queries from canonical React Query keys, candidate building, and
   date-seeded stable selection via the pure engine in
@@ -310,9 +301,9 @@ old shadcn/Radix set; the foundation doesn't.
     `collection-page.tsx` (public `/c/$id` view: edit/reorder/clone for the
     owner, sanitized read-only view for visitors), `custom-list-card.tsx`,
     `custom-list-media-card.tsx`, `silent-error-boundary.tsx`.
-- `recommendations/`: `recommendation-filters.tsx` (filters + era presets),
-  `recommendation-results.tsx`, `recommendation-history.tsx`,
-  `recommendation-utils.ts`.
+- `discovery/` contains the composer controls, poster grid, preferences,
+  saved sets, title picker and homepage rail. The account taste dialog and
+  timestamp helper live in `recommendations/`.
 - `admin/`, a tabbed dashboard (Users / Permissions):
   `admin-dashboard.tsx`, `admin-user-table.tsx` (orchestrator),
   `admin-user-row.tsx`, `admin-role-dialog.tsx`,
@@ -325,8 +316,7 @@ old shadcn/Radix set; the foundation doesn't.
   `footer-theme-select.tsx` (light/dark/system picker),
   `mobile-bottom-nav.tsx`, `desktop-nav-button.tsx`,
   `navigation-progress-bar.tsx` (top loading bar), `media-card.tsx`,
-  `homepage-media.tsx`, `homepage-recommendations.tsx` ("Picks For You" row +
-  feedback), `daily-pick.tsx` (theme-aware backdrop placeholder when no image
+  `homepage-media.tsx`, `daily-pick.tsx` (theme-aware backdrop placeholder when no image
   exists), `external-player-link.tsx`, `watchlist-button.tsx`,
   `custom-list-dialog.tsx`, `share-button.tsx`, `scroll-container.tsx`,
   `user-sync.tsx` (session sync, cross-device realtime, ban enforcement),

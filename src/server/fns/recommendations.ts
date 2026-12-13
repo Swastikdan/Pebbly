@@ -211,7 +211,7 @@ export const setRecommendationFeedback = createServerFn({ method: "POST" })
     authedFn(
       { mode: "require", rateLimit: WRITE_RATE_LIMIT },
       data,
-      async ({ claims, db, user }): Promise<ApiResult<{ ok: true }>> => {
+      async ({ db, user }): Promise<ApiResult<{ ok: true }>> => {
         const now = Date.now();
 
         const existing = await db
@@ -282,16 +282,6 @@ export const setRecommendationFeedback = createServerFn({ method: "POST" })
           await bumpListsRev(db, user.id);
         }
 
-        await captureServerEvent(
-          claims.sub,
-          "recommendation_feedback_submitted",
-          {
-            feedback: data.feedback,
-            media_type: data.mediaType,
-            tmdb_id: data.tmdbId,
-            added_to_watchlist: data.feedback === "like",
-          },
-        );
         return ok({ ok: true });
       },
     ),

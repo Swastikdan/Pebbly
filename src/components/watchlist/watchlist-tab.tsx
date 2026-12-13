@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { ProgressStatus } from "@/domain/watchlist";
 import type { WatchlistItem } from "@/stores/watchlist-store";
 import { openGuestMigrationModal } from "@/components/auth/guest-migration-dialog";
+import { FindSimilar } from "@/components/discovery/find-similar";
 import { Button } from "@/components/ui/button";
 import { ArrowRightLeft } from "@/components/ui/hugeicons";
 import { Download, Upload } from "@/components/ui/icons";
@@ -168,7 +169,7 @@ export function WatchlistTab() {
         </div>
       )}
 
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold tracking-tight sm:text-xl">
             Watchlist
@@ -178,6 +179,18 @@ export function WatchlistTab() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {!watchlistLoading && displayItems.length > 0 && (
+            <FindSimilar
+              getTitles={() =>
+                displayItems.map((item) => ({
+                  mediaType: item.type,
+                  tmdbId: Number(item.external_id),
+                  title: item.title,
+                  year: Number(item.release_date?.slice(0, 4)) || undefined,
+                }))
+              }
+            />
+          )}
           {isSignedIn && <WatchlistActivityPanel />}
           {(watchlistLoading || libraryCount > 0) && (
             <Button

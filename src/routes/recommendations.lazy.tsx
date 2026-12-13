@@ -1,314 +1,428 @@
-import type { ReactNode } from "react";
 import { useUser } from "@clerk/react";
-import { BrainCircuit } from "@/components/ui/hugeicons";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createLazyFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { createLazyFileRoute, Link, useLocation } from "@tanstack/react-router";
+import * as v from "valibot";
 
-import type { MediaType } from "@/domain/media";
-import type { RecommendationHistoryEntry } from "@/hooks/use-recommendations";
-import { DefaultLoader } from "@/components/default-loader";
-import { GoBack } from "@/components/go-back";
-import { RecommendationFilters } from "@/components/recommendations/recommendation-filters";
-import { RecommendationHistory } from "@/components/recommendations/recommendation-history";
-import { RecommendationResults } from "@/components/recommendations/recommendation-results";
-import { fetchCustomLists } from "@/hooks/use-custom-lists";
-import { usePermissions } from "@/hooks/use-permissions";
+import type { DiscoveryFilters, DiscoverySeed } from "@/domain/discovery";
+import { FilterButton, FilterChips } from "@/components/discovery/filters";
+import { PastPicks } from "@/components/discovery/past-picks";
+import { PosterStack } from "@/components/discovery/poster-stack";
 import {
-  buildGenerateOptions,
-  useRecommendations,
-} from "@/hooks/use-recommendations";
-import { useWatchlist } from "@/hooks/use-watchlist";
-import { describeGenerationError } from "@/lib/generation-errors";
-import { queryKeys } from "@/lib/query/keys";
-import { getTrackedTmdbIds } from "@/server/fns/watchlist";
-import { unwrap } from "@/server/schema/common";
-import { PEBBLY_PICKS_LIST_TYPE } from "@/server/schema/lists";
+  DiscoverPreferences,
+  useDiscoverPreferences,
+} from "@/components/discovery/preferences";
+import { Results, SavePicks } from "@/components/discovery/results";
+import { useDiscovery } from "@/components/discovery/use-discovery";
+import { GoBack } from "@/components/go-back";
+import { TasteProfileDialog } from "@/components/recommendations/taste-profile-dialog";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import { ArrowUp, Dices, SlidersHorizontal } from "@/components/ui/hugeicons";
+import { discoveryKey, discoverySeedSchema } from "@/domain/discovery";
+import { mediaDetailRoute } from "@/lib/route-helpers";
 
 export const Route = createLazyFileRoute("/recommendations")({
-  component: RecommendationsPage,
+  component: DiscoverPage,
 });
 
-function RecommendationsPage() {
-  const loaderData = Route.useLoaderData();
-  const { isSignedIn } = usePermissions();
-
-  return (
-    <PageShell>
-      <RecommendationsContent
-        isSignedIn={isSignedIn}
-        userId={loaderData.userId}
-      />
-    </PageShell>
-  );
+function DiscoverPage() {
+  const { userId } = Route.useLoaderData();
+  const { user } = useUser();
+  if (!userId || user?.id !== userId) return null;
+  return <DiscoverAccount key={userId} userId={userId} />;
 }
 
-function PageShell({ children }: { children: ReactNode }) {
+function DiscoverAccount({ userId }: { userId: string }) {
+  const { activeId } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const locationSeeds = useLocation({
+    select: (location) => location.state.discoverSeeds,
+  });
+  const [seeds, setSeeds] = useState(() => {
+    const parsed = v.safeParse(
+      v.pipe(v.array(discoverySeedSchema), v.maxLength(2)),
+      locationSeeds,
+    );
+    return parsed.success ? parsed.output : [];
+  });
+  useEffect(() => {
+    if (locationSeeds)
+      void navigate({
+        replace: true,
+        search: true,
+        state: (prev) => ({ ...prev, discoverSeeds: undefined }),
+      });
+  }, [locationSeeds, navigate]);
+  const prefs = useDiscoverPreferences();
+  useEffect(() => {
+    if (!prefs.loading && seeds.length) setSeeds([]);
+  }, [prefs.loading, seeds]);
+  const [settings, setSettings] = useState(false);
+  const [privateVisit, setPrivateVisit] = useState(false);
+  const personalized = prefs.enabled && !privateVisit;
   return (
-    <section className="flex min-h-screen w-full justify-center">
-      <div className="w-full max-w-7xl p-5">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <GoBack title="Back" />
+    <section
+      className="ph-no-capture ph-mask mx-auto w-full max-w-5xl px-4 pt-5 pb-24 sm:px-8"
+      data-private="true"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <GoBack title="Back" />
+        <div className="flex flex-wrap items-center">
+          <PastPicks
+            userId={userId}
+            activeId={activeId}
+            clearLink={() => void navigate({ replace: true, search: {} })}
+          />
+          <Button variant="ghost" onClick={() => setSettings(true)}>
+            <SlidersHorizontal />
+            Personalize · {personalized ? "On" : "Off"}
+          </Button>
         </div>
-        <h1 className="text-h1 mb-6 text-start">AI Recommendations</h1>
-        {children}
       </div>
+      <Dialog open={settings} onOpenChange={setSettings}>
+        <DialogPopup
+          bottomStickOnMobile
+          className="ph-no-capture overflow-y-auto p-6"
+        >
+          <DialogTitle>Discover settings</DialogTitle>
+          {prefs.enabled && (
+            <label className="mt-4 flex items-center gap-2 border-b pb-4 text-sm">
+              <input
+                type="checkbox"
+                checked={privateVisit}
+                onChange={(e) => setPrivateVisit(e.target.checked)}
+              />
+              Use only this request for this visit
+            </label>
+          )}
+          <DiscoverPreferences />
+          {personalized && (
+            <div className="mt-4">
+              <TasteProfileDialog
+                trigger={
+                  <Button variant="outline">
+                    Manage account genre preferences
+                  </Button>
+                }
+              />
+            </div>
+          )}
+        </DialogPopup>
+      </Dialog>
+      {prefs.loading ? (
+        <p role="status" className="py-16 text-center">
+          Loading Discover…
+        </p>
+      ) : (
+        <Workspace
+          key={`${String(personalized)}:${String(prefs.library)}`}
+          seeds={seeds}
+          personalized={personalized}
+          remember={prefs.remember}
+        />
+      )}
     </section>
   );
 }
 
-const GEN_STAGES = [
-  "Reading your library…",
-  "Filtering what you've already seen…",
-  "Drafting your picks…",
-] as const;
+const examples: [string, Partial<DiscoveryFilters>][] = [
+  ["A feel-good comedy", { genres: ["Comedy"], moods: ["feel-good"] }],
+  ["Malayalam thrillers", { language: "ml", genres: ["Thriller"] }],
+  ["Sci-fi under two hours", { genres: ["Science Fiction"], maxMinutes: 119 }],
+];
 
-function RecommendationsContent({
-  isSignedIn,
-  userId,
+function Workspace({
+  seeds,
+  personalized,
+  remember,
 }: {
-  isSignedIn: boolean;
-  userId?: string;
+  seeds: DiscoverySeed[];
+  personalized: boolean;
+  remember: ReturnType<typeof useDiscoverPreferences>["remember"];
 }) {
-  const {
-    history,
-    loading: historyLoading,
-    isGenerating,
-    error,
-    generate,
-    generateAgain,
-    generateMore,
-    deleteEntry,
-    updateVerified,
-  } = useRecommendations(userId);
-
-  const { watchlist, loading: watchlistLoading } = useWatchlist();
-
-  const { user } = useUser();
-  const effectiveUserId = user?.id ?? userId;
-  const queryClient = useQueryClient();
-  const trackedTmdbIdsQuery = useQuery({
-    queryKey: queryKeys.watchlist.trackedTmdbIds(effectiveUserId),
-    queryFn: () => unwrap(getTrackedTmdbIds()),
-    enabled: !!isSignedIn || !!userId,
-  });
-  const trackedIdSet = useMemo<Set<number>>(
-    () => new Set((trackedTmdbIdsQuery.data ?? []) as number[]),
-    [trackedTmdbIdsQuery.data],
-  );
-  const filteredHistory = useMemo(() => history, [history]);
-
-  const navigate = Route.useNavigate();
-
-  const searchParams = Route.useSearch();
-  const activeId = searchParams.activeId || null;
-
-  const setActiveId = useCallback(
-    (id: string | null) => {
-      navigate({
-        search: (prev) => ({ ...prev, activeId: id || undefined }),
-        replace: true,
-      });
-    },
-    [navigate],
-  );
-
-  useEffect(() => {
-    if (!activeId && filteredHistory.length > 0) {
-      setActiveId(filteredHistory[0].id);
-    }
-  }, [activeId, filteredHistory, setActiveId]);
-
-  const [genMode, setGenMode] = useState<"watchlist" | "genre" | "list">(
-    "watchlist",
-  );
-  const [listId, setListId] = useState<string>("");
-  const [mediaType, setMediaType] = useState<MediaType | undefined>();
-  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
-  const [genreMode, setGenreMode] = useState<"together" | "separate">(
-    "together",
-  );
-  const [selectedEras, setSelectedEras] = useState<string[]>([]);
-  const [count, setCount] = useState(10);
-  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
-  const [genStage, setGenStage] = useState(0);
-
-  useEffect(() => {
-    if (!isGenerating) {
-      setGenStage(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setGenStage((stage) => Math.min(stage + 1, GEN_STAGES.length - 1));
-    }, 900);
-    return () => window.clearInterval(timer);
-  }, [isGenerating]);
-
-  const toggleGenre = (name: string) => {
-    setSelectedGenres((prev) => {
-      if (prev.includes(name)) return prev.filter((g) => g !== name);
-      if (prev.length >= 10) return prev;
-      return [...prev, name];
-    });
-  };
-
-  const toggleEra = (label: string) => {
-    setSelectedEras((prev) =>
-      prev.includes(label) ? prev.filter((e) => e !== label) : [...prev, label],
-    );
-  };
-
-  const customListsQuery = useQuery({
-    queryKey: queryKeys.lists.all(user?.id),
-    queryFn: () => fetchCustomLists(queryClient, user?.id),
-    enabled: !!isSignedIn,
-  });
-  const customLists = (customListsQuery.data ?? []).filter(
-    (list) => list.listType !== PEBBLY_PICKS_LIST_TYPE,
-  );
-
-  const handleGenerate = async () => {
-    if (genMode === "watchlist" && watchlist.length === 0) return;
-    if (genMode === "list" && !listId) return;
-    if (genMode === "genre" && selectedGenres.length === 0) return;
-
-    const id = await generate(
-      buildGenerateOptions(
-        {
-          generationType: genMode,
-          listId,
-          mediaTypePreference: mediaType,
-          selectedGenres,
-          selectedEras,
-          genreMode,
-          count,
-        },
-        trackedIdSet,
-      ),
-    );
-    if (id) setActiveId(id);
-  };
-
-  const handleGenerateAgain = async (entry: RecommendationHistoryEntry) => {
-    const id = await generateAgain(entry, {
-      count,
-      trackedTmdbIds: trackedIdSet,
-    });
-    if (id) setActiveId(id);
-  };
-
-  const handleGenerateMore = async (entry: RecommendationHistoryEntry) => {
-    const id = await generateMore(entry, {
-      count,
-      trackedTmdbIds: trackedIdSet,
-    });
-    if (id) setActiveId(id);
-  };
-
-  const handleDelete = async (id: string) => {
-    await deleteEntry(id);
-    if (activeId === id) setActiveId(null);
-  };
-
-  const activeEntry =
-    (activeId ? filteredHistory.find((h) => h.id === activeId) : null) ??
-    filteredHistory[0] ??
-    null;
-
+  const flow = useDiscovery(seeds, !personalized);
+  const { filters, result, completed } = flow.session;
+  const items = result?.items ?? [];
+  const intro = !result && !flow.busy;
   return (
-    <div className="space-y-8">
-      <RecommendationFilters
-        genMode={genMode}
-        setGenMode={setGenMode}
-        listId={listId}
-        setListId={setListId}
-        mediaType={mediaType}
-        setMediaType={setMediaType}
-        selectedGenres={selectedGenres}
-        toggleGenre={toggleGenre}
-        genreMode={genreMode}
-        setGenreMode={setGenreMode}
-        selectedEras={selectedEras}
-        toggleEra={toggleEra}
-        count={count}
-        setCount={setCount}
-        showAdvancedOptions={showAdvancedOptions}
-        setShowAdvancedOptions={setShowAdvancedOptions}
-        customLists={customLists}
-        watchlist={watchlist}
-        watchlistLoading={watchlistLoading}
-        isGenerating={isGenerating}
-        handleGenerate={handleGenerate}
-      />
-
-      {error
-        ? (() => {
-            const message = describeGenerationError(error);
-            // Availability failures intentionally have no copy; keep the space
-            // empty.
-            if (!message) return null;
-            return (
-              <div className="border-destructive/50 bg-destructive/10 text-destructive-foreground animate-in fade-in slide-in-from-top-1 rounded-lg border p-4 text-sm">
-                {message}
-              </div>
-            );
-          })()
-        : null}
-
-      {historyLoading && !isGenerating && <DefaultLoader />}
-
-      {isGenerating && (
-        <div className="animate-in fade-in space-y-4 duration-300">
-          <div className="border-border bg-card flex items-center gap-3 rounded-lg border px-4 py-3.5 text-sm shadow-none">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-blue-500/10">
-              <BrainCircuit className="size-4 text-blue-500" />
+    <>
+      <div
+        className={
+          intro
+            ? "mx-auto max-w-3xl pt-[clamp(1.5rem,6vh,5rem)]"
+            : "mx-auto max-w-3xl pt-8"
+        }
+      >
+        {intro && <PosterStack />}
+        <h1
+          className={
+            intro
+              ? "mb-7 text-center text-[clamp(2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
+              : "mb-4 text-2xl font-semibold tracking-tight"
+          }
+        >
+          {intro ? "What do you feel like watching?" : "Discover"}
+        </h1>
+        <form
+          className="bg-card border-border focus-within:border-foreground/50 rounded-2xl border p-2 shadow-sm transition-colors"
+          onSubmit={(e) => {
+            e.preventDefault();
+            flow.submit();
+          }}
+        >
+          <textarea
+            aria-label={
+              result ? "Refine your picks" : "Describe a movie or show"
+            }
+            className="block w-full resize-none bg-transparent px-3 py-2 text-base outline-none sm:text-lg"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={
+              result
+                ? "Make it lighter, only after 2010…"
+                : "Something like Knives Out, but a little lighter…"
+            }
+            maxLength={500}
+            rows={2}
+            value={flow.text}
+            disabled={flow.busy}
+            onChange={(e) => flow.setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-1">
+            <select
+              className="bg-secondary h-10 cursor-pointer rounded-lg px-2 text-sm font-medium"
+              aria-label="Format"
+              value={filters.format}
+              onChange={(e) =>
+                flow.edit({
+                  ...filters,
+                  format: e.target.value as DiscoveryFilters["format"],
+                })
+              }
+            >
+              <option value="movie">Movies</option>
+              <option value="tv">Shows</option>
+              <option value="either">Either</option>
+            </select>
+            <FilterButton filters={filters} apply={flow.refine} />
+            {flow.busy ? (
+              <Button
+                variant="secondary"
+                className="ml-auto"
+                onClick={flow.cancel}
+              >
+                Cancel
+              </Button>
+            ) : (
+              <Button className="ml-auto h-10 rounded-xl" type="submit">
+                <span className="hidden min-[380px]:inline">
+                  {result ? "Update" : "Find picks"}
+                </span>
+                <ArrowUp />
+                <span className="sr-only min-[380px]:hidden">Find picks</span>
+              </Button>
+            )}
+          </div>
+        </form>
+        {flow.text.trim() && flow.text.length <= 120 && !flow.busy && (
+          <div className="mt-1 flex justify-end">
+            <Button variant="link" size="sm" onClick={flow.lookup}>
+              Look up as a title
+            </Button>
+          </div>
+        )}
+        <FilterChips filters={filters} change={flow.edit} />
+        {completed && (
+          <Button
+            variant="secondary"
+            className="mt-2"
+            onClick={() => flow.refine(filters)}
+          >
+            Skip completed titles ×
+          </Button>
+        )}
+        {intro && (
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {examples.map(([label, patch]) => (
+              <Button
+                key={label}
+                className="rounded-full"
+                variant="outline"
+                onClick={() => flow.refine({ ...filters, ...patch })}
+              >
+                {label}
+              </Button>
+            ))}
+            <Button variant="ghost" onClick={() => flow.refine(filters)}>
+              <Dices />
+              Surprise me
+            </Button>
+          </div>
+        )}
+        <p className="text-muted-foreground mx-auto mt-4 max-w-xl text-center text-xs leading-relaxed">
+          Pebbly uses TMDB for titles and may use Cloudflare Workers AI to
+          interpret text. Leave out personal details. Requests aren’t saved to
+          Past picks.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-1">
+          {flow.undo && (
+            <Button variant="ghost" onClick={flow.undo}>
+              Undo
+            </Button>
+          )}
+          {(result || filters.seeds.length > 0 || flow.error) && (
+            <Button variant="ghost" onClick={flow.reset}>
+              Start over
+            </Button>
+          )}
+        </div>
+        {flow.error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            {flow.error}
+            <Button variant="outline" onClick={flow.retry}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {flow.busy && (
+          <p role="status" className="py-5 text-center">
+            Finding matches…
+          </p>
+        )}
+        {result?.clarify && (
+          <div className="my-5 space-y-3 text-center">
+            <p role="status">{result.clarify}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {result.choices?.map((seed) => (
+                <div
+                  key={discoveryKey(seed)}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      flow.refine({
+                        ...filters,
+                        format: result.lookup ? seed.mediaType : filters.format,
+                        seeds: [seed],
+                      })
+                    }
+                  >
+                    Like {seed.title} {seed.year} (
+                    {seed.mediaType === "movie" ? "Movie" : "TV"})
+                  </Button>
+                  <Button
+                    variant="link"
+                    render={
+                      <Link
+                        {...mediaDetailRoute({
+                          mediaType: seed.mediaType,
+                          id: seed.tmdbId,
+                        })}
+                      />
+                    }
+                  >
+                    Open title
+                  </Button>
+                </div>
+              ))}
+              {result.checkCompleted && (
+                <>
+                  <Button onClick={() => flow.refine(filters, "", true)}>
+                    Check completed titles once
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => flow.refine(filters)}
+                  >
+                    Skip check
+                  </Button>
+                </>
+              )}
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">Building recommendations</p>
-              <p key={genStage} className="text-muted-foreground text-xs">
-                {GEN_STAGES[genStage]}
-              </p>
-            </div>
+          </div>
+        )}
+      </div>
+      {result && !result.clarify && !items.length && !flow.busy && (
+        <div className="mt-6 text-center">
+          <p role="status">
+            No more matches. Try removing a filter or starting over.
+          </p>
+          {filters.maxMinutes && (
+            <Button
+              className="mt-3"
+              variant="outline"
+              onClick={() => flow.refine({ ...filters, maxMinutes: undefined })}
+            >
+              Remove runtime limit
+            </Button>
+          )}
+        </div>
+      )}
+      {items.length > 0 && (
+        <div aria-busy={flow.busy} className="mt-6">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto text-xl font-semibold" aria-live="polite">
+              {flow.single
+                ? "Our pick"
+                : items.length === 1
+                  ? "1 pick"
+                  : `${items.length} picks`}
+            </h2>
+            {items.length > 1 && (
+              <Button
+                variant="secondary"
+                onClick={() => flow.setSingle(!flow.single)}
+              >
+                {flow.single ? "Show all" : "Pick one for me"}
+              </Button>
+            )}
+            {!flow.single && (
+              <SavePicks key={items.map(discoveryKey).join()} items={items} />
+            )}
           </div>
           <div
-            className="bg-secondary h-1 w-full overflow-hidden rounded-full"
-            role="progressbar"
-            aria-label="Generating recommendations"
+            className={
+              flow.single ? "mx-auto max-w-sm [&>div]:grid-cols-1" : ""
+            }
           >
-            <div className="progress-indeterminate h-full rounded-full bg-blue-600" />
+            <Results
+              items={flow.single ? [flow.session.topPick ?? items[0]] : items}
+              feedback={flow.feedback}
+              remember={
+                personalized
+                  ? (item, action) => {
+                      remember(item, action);
+                      if (action === "hide") flow.feedback(item, "hide");
+                    }
+                  : undefined
+              }
+            />
           </div>
-          <DefaultLoader />
+          <div className="mt-7 flex justify-center">
+            <Button
+              disabled={flow.busy}
+              variant="secondary"
+              onClick={flow.another}
+            >
+              Another six
+            </Button>
+          </div>
         </div>
       )}
-
-      {!historyLoading && !isGenerating && activeEntry && (
-        <RecommendationResults
-          entry={activeEntry}
-          updateVerified={updateVerified}
-        />
-      )}
-
-      {!historyLoading && !isGenerating && filteredHistory.length === 0 && (
-        <div className="flex flex-col items-center justify-center gap-4 py-20">
-          <BrainCircuit className="text-muted-foreground/40 size-10" />
-          <p className="text-muted-foreground max-w-sm text-center text-sm">
-            Generate your first recommendations using your watchlist or by
-            selecting genres above.
-          </p>
-        </div>
-      )}
-
-      {filteredHistory.length > 0 && (
-        <RecommendationHistory
-          entries={filteredHistory}
-          activeEntryId={activeEntry?.id ?? null}
-          isGenerating={isGenerating}
-          onSelect={setActiveId}
-          onDelete={handleDelete}
-          onGenerateAgain={handleGenerateAgain}
-          onGenerateMore={handleGenerateMore}
-        />
-      )}
-    </div>
+    </>
   );
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { MediaType } from "@/domain/media";
 import type { buildSharedMediaPageData } from "@/lib/media-page";
+import { DiscoverEntry } from "@/components/discovery/entry";
 import { CastSection } from "@/components/media/cast-section";
 import { GenreContainer } from "@/components/media/genre-container";
 import { MediaContainer } from "@/components/media/media-container";
@@ -87,6 +88,16 @@ export function MediaDetailPage(props: {
         initialRegion={props.initialRegion}
       />
       <MediaDescription description={props.overview} />
+      <div className="not-empty:mb-5">
+        <DiscoverEntry
+          seed={{
+            mediaType: entity,
+            tmdbId: props.id,
+            title: mediaPage.displayTitle,
+            year: mediaPage.releaseYear || undefined,
+          }}
+        />
+      </div>
       <CastSection
         cast={mediaPage.cast}
         crew={mediaPage.crew}
@@ -110,11 +121,7 @@ export function MediaDetailPage(props: {
       />
       {props.belowMedia}
       {props.keywords !== null && <MediaKeywords keywords={props.keywords} />}
-      <MediaRecommendations
-        id={props.id}
-        type={entity}
-        urltitle={mediaPage.urltitle}
-      />
+      <MediaRecommendations id={props.id} type={entity} />
     </section>
   );
 }

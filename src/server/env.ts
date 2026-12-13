@@ -20,6 +20,7 @@ export interface Env {
   CLERK_SECRET_KEY?: string;
   CLERK_ISSUER_URL?: string;
   JEV_RERANK?: string;
+  DISCOVER_AI_ENABLED?: string;
   APP_ENV?: string;
   [key: string]: unknown;
 }

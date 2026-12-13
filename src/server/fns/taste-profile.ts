@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 
 import type { ApiResult } from "../schema/common";
 import type { TasteProfile } from "../schema/taste-profile";
-import { captureServerEvent } from "@/lib/posthog-server";
 import { userTasteProfiles } from "../db/schema";
 import { bumpAiRev } from "../helpers/watch-item";
 import { ok } from "../schema/common";
@@ -49,7 +48,7 @@ export const updateTasteProfile = createServerFn({ method: "POST" })
     authedFn(
       { mode: "require", rateLimit: WRITE_RATE_LIMIT },
       data,
-      async ({ claims, db, user }): Promise<ApiResult<TasteProfile>> => {
+      async ({ db, user }): Promise<ApiResult<TasteProfile>> => {
         const now = Date.now();
 
         const [existing] = await db
@@ -112,15 +111,6 @@ export const updateTasteProfile = createServerFn({ method: "POST" })
 
         await bumpAiRev(db, user.id);
 
-        await captureServerEvent(claims.sub, "taste_profile_updated", {
-          adventure_level: updated.adventureLevel,
-          preferred_genres_count: updated.preferredGenres.length,
-          disliked_genres_count: updated.dislikedGenres.length,
-          disliked_themes_count: updated.dislikedThemes.length,
-          avoid_titles_count: updated.avoidTitles.length,
-          preferred_media_type: updated.preferredMediaType,
-        });
-
         return ok(updated);
       },
     ),
@@ -131,7 +121,7 @@ export const resetTasteProfile = createServerFn({ method: "POST" }).handler(
     authedFn(
       { mode: "require", rateLimit: WRITE_RATE_LIMIT },
       undefined,
-      async ({ claims, db, user }): Promise<ApiResult<TasteProfile>> => {
+      async ({ db, user }): Promise<ApiResult<TasteProfile>> => {
         const now = Date.now();
         const resetProfile: TasteProfile = {
           ...DEFAULT_TASTE_PROFILE,
@@ -166,8 +156,6 @@ export const resetTasteProfile = createServerFn({ method: "POST" }).handler(
         }
 
         await bumpAiRev(db, user.id);
-
-        await captureServerEvent(claims.sub, "taste_profile_reset", {});
 
         return ok(resetProfile);
       },

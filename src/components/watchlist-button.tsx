@@ -92,18 +92,14 @@ const WatchlistButton = (props: WatchlistButtonProps) => {
         // Additive action: sync immediately (batched), no popup
         await toggle(payload, false);
         posthog?.capture("watchlist_item_added", {
-          media_id: itemId,
           media_type,
-          title,
         });
       } else {
         // Destructive action: optimistic change immediately, backend change after 5s timer
         props.onOptimisticRemove?.();
         const op = repository.removeWithUndo(payload);
         posthog?.capture("watchlist_item_removed", {
-          media_id: itemId,
           media_type,
-          title,
         });
         destructiveToast({
           title: "Removed from watchlist",
