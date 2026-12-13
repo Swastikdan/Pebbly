@@ -4,8 +4,11 @@ import { Link } from "@tanstack/react-router";
 
 import { formatTimestamp } from "@/components/recommendations/recommendation-utils";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { History, Trash2 } from "@/components/ui/hugeicons";
+import { ModalBody, ModalHeader } from "@/components/ui/modal-parts";
+import { IS_DEV_BUILD } from "@/constants";
 import { queryKeys } from "@/lib/query/keys";
 import { mediaDetailRoute } from "@/lib/route-helpers";
 import { getSavedDiscovery } from "@/server/fns/discovery";
@@ -26,7 +29,7 @@ export function PastPicks({
 }) {
   const [open, setOpen] = useState(!!activeId);
   const [selected, setSelected] = useState(activeId);
-  const [error, setError] = useState(false);
+
   const history = useQuery({
     queryKey: queryKeys.recommendations.history(userId),
     queryFn: () => unwrap(getRecommendationHistory()),
@@ -51,105 +54,123 @@ export function PastPicks({
         }
       }}
     >
-      <Button variant="ghost" onClick={() => setOpen(true)}>
+      <DialogTrigger render={<Button variant="secondary" />}>
         <History />
         Past picks
-      </Button>
+      </DialogTrigger>
       <DialogPopup
         bottomStickOnMobile
-        className="ph-no-capture gap-3 overflow-y-auto p-5"
+        className="ph-no-capture ph-mask max-w-md gap-0 overflow-hidden p-0"
       >
-        <DialogTitle>Past picks</DialogTitle>
-        {error && <p role="alert">Couldn't delete those picks.</p>}
-        {selected ? (
-          <>
-            <Button
-              className="self-start"
-              variant="secondary"
-              onClick={() => setSelected(undefined)}
-            >
-              Back to all picks
-            </Button>
-            {detail.isPending
-              ? "Loading…"
-              : !detail.data
-                ? "This set is unavailable."
-                : detail.data.map((item) => {
-                    const id = item.verifiedTmdbId ?? item.tmdbId;
-                    return (
-                      <div
-                        key={item.mediaType + id + item.title}
-                        className="border-b pb-3"
-                      >
-                        {id ? (
-                          <Link
-                            className="font-medium hover:underline"
-                            {...mediaDetailRoute({
-                              mediaType: item.mediaType,
-                              id,
-                            })}
-                          >
-                            {item.verifiedTitle ?? item.title}
-                          </Link>
-                        ) : (
-                          item.title
-                        )}
-                        <span className="text-muted-foreground ml-2 text-xs">
-                          {item.releaseDate?.slice(0, 4)}
-                        </span>
-                        {item.reasoning && (
-                          <p className="text-muted-foreground mt-1 text-sm">
-                            {item.reasoning}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-          </>
-        ) : history.isPending ? (
-          "Loading…"
-        ) : history.isError ? (
-          "Couldn't load past picks."
-        ) : !history.data.length ? (
-          "Saved sets will appear here."
-        ) : (
-          history.data.map((row) => (
-            <div key={row.id} className="flex items-center gap-2 border-b pb-2">
-              <button
-                type="button"
-                className="min-w-0 flex-1 cursor-pointer text-left hover:underline"
-                onClick={() => setSelected(row.id)}
-              >
-                <span className="block truncate">
-                  {row.recommendations.map((r) => r.title).join(", ") ||
-                    "Untitled set"}
-                </span>
-                <span className="text-muted-foreground text-xs">
-                  {formatTimestamp(row.createdAt)}
-                </span>
-              </button>
+        <ModalHeader title="Past picks" icon={History} />
+        <ModalBody
+          className={`flex flex-col gap-3 text-sm ${IS_DEV_BUILD ? "max-sm:pb-16" : "max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"}`}
+        >
+          {selected ? (
+            <>
               <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Delete saved set"
-                onClick={async () => {
-                  if (!window.confirm("Delete this saved set?")) return;
-                  setError(false);
-                  try {
+                className="self-start"
+                variant="secondary"
+                onClick={() => setSelected(undefined)}
+              >
+                Back to all picks
+              </Button>
+              {detail.isPending
+                ? "Loading…"
+                : !detail.data
+                  ? "This set is unavailable."
+                  : detail.data.map((item) => {
+                      const id = item.verifiedTmdbId ?? item.tmdbId;
+                      return (
+                        <div
+                          key={item.mediaType + id + item.title}
+                          className="border-b pb-3"
+                        >
+                          {id ? (
+                            <Link
+                              className="font-medium hover:underline"
+                              {...mediaDetailRoute({
+                                mediaType: item.mediaType,
+                                id,
+                              })}
+                            >
+                              {item.verifiedTitle ?? item.title}
+                            </Link>
+                          ) : (
+                            item.title
+                          )}
+                          <span className="text-muted-foreground ml-2 text-xs">
+                            {item.releaseDate?.slice(0, 4)}
+                          </span>
+                          {item.reasoning && (
+                            <p className="text-muted-foreground mt-1 text-sm">
+                              {item.reasoning}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+            </>
+          ) : history.isPending ? (
+            "Loading…"
+          ) : history.isError ? (
+            "Couldn't load past picks."
+          ) : !history.data.length ? (
+            <div className="rounded-lg border border-dashed px-5 py-9 text-center">
+              <History
+                className="text-muted-foreground mx-auto mb-2 size-6"
+                aria-hidden="true"
+              />
+              <p className="font-medium">No past picks yet</p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Save titles to Pebbly Picks to see the set here.
+              </p>
+            </div>
+          ) : (
+            history.data.map((row) => (
+              <div
+                key={row.id}
+                className="hover:bg-muted/50 flex items-center gap-2 rounded-lg border p-2.5"
+              >
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 cursor-pointer text-left hover:underline"
+                  onClick={() => setSelected(row.id)}
+                >
+                  <span className="block truncate font-medium">
+                    {row.recommendations.map((r) => r.title).join(", ") ||
+                      "Untitled set"}
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    {row.recommendations.length}{" "}
+                    {row.recommendations.length === 1 ? "title" : "titles"} ·{" "}
+                    {formatTimestamp(row.createdAt)}
+                  </span>
+                </button>
+                <ConfirmDialog
+                  trigger={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Delete saved set"
+                    >
+                      <Trash2 />
+                    </Button>
+                  }
+                  title="Delete this set?"
+                  description={`This removes the set saved ${formatTimestamp(row.createdAt)}. Your collections and watchlist stay unchanged.`}
+                  action="Delete"
+                  onConfirm={async () => {
                     await unwrap(
                       deleteRecommendation({ data: { id: row.id } }),
                     );
                     await history.refetch();
-                  } catch {
-                    setError(true);
-                  }
-                }}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))
-        )}
+                  }}
+                />
+              </div>
+            ))
+          )}
+        </ModalBody>
       </DialogPopup>
     </Dialog>
   );

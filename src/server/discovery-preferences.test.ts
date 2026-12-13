@@ -38,6 +38,9 @@ describe("Discover consent", () => {
   const empty = {
     preferredGenres: [],
     dislikedGenres: [],
+    dislikedThemes: [],
+    avoidTitles: [],
+    adventureLevel: "balanced",
     excluded: [],
     enabled: false,
   };
@@ -47,8 +50,8 @@ describe("Discover consent", () => {
       PRAGMA foreign_keys=ON;
       CREATE TABLE users(id TEXT PRIMARY KEY);
       INSERT INTO users VALUES ('a'),('b');
-      CREATE TABLE user_taste_profiles(user_id TEXT, preferred_genres TEXT, disliked_genres TEXT);
-      INSERT INTO user_taste_profiles VALUES ('a','["Mystery"]','["Horror"]'),('b','["Action"]','[]');
+      CREATE TABLE user_taste_profiles(user_id TEXT, adventure_level TEXT, preferred_genres TEXT, disliked_genres TEXT, disliked_themes TEXT, avoid_titles TEXT);
+      INSERT INTO user_taste_profiles VALUES ('a','adventurous','["Mystery"]','["Horror"]','["Jump Scares"]','["Star Wars"]'),('b','balanced','["Action"]','[]','[]','[]');
       CREATE TABLE watch_items(user_id TEXT,media_type TEXT,tmdb_id INTEGER,progress_status TEXT,reaction TEXT);
       INSERT INTO watch_items VALUES ('a','movie',2,'done',NULL),('a','tv',2,'watching','not-for-me'),('a','movie',3,'watch-later',NULL),('b','tv',4,'done','loved');
     `);
@@ -92,8 +95,11 @@ describe("Discover consent", () => {
     await unwrap(change(1, remember));
     expect(await signals()).toEqual({
       enabled: true,
+      adventureLevel: "adventurous",
       preferredGenres: [9648, 35],
       dislikedGenres: [27],
+      dislikedThemes: ["Jump Scares"],
+      avoidTitles: ["Star Wars"],
       excluded: [],
     });
     await unwrap(
@@ -118,8 +124,11 @@ describe("Discover consent", () => {
     expect(saved.choices[0].updatedAt).toBeGreaterThan(0);
     expect(await signals()).toEqual({
       enabled: true,
+      adventureLevel: "adventurous",
       preferredGenres: [9648],
       dislikedGenres: [27, 35],
+      dislikedThemes: ["Jump Scares"],
+      avoidTitles: ["Star Wars"],
       excluded: ["tv:1"],
     });
     expect(await signals(false, "b")).toEqual(empty);
@@ -163,8 +172,11 @@ describe("Discover consent", () => {
     });
     expect(await signals(true)).toEqual({
       enabled: true,
+      adventureLevel: "adventurous",
       preferredGenres: [9648],
       dislikedGenres: [27],
+      dislikedThemes: ["Jump Scares"],
+      avoidTitles: ["Star Wars"],
       excluded: ["movie:2"],
     });
   });

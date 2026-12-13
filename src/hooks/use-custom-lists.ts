@@ -41,20 +41,20 @@ async function fetchItemLists(
   );
 }
 
-export function useCustomLists(initialUserId?: string) {
+export function useCustomLists() {
   const { isSignedIn, user } = useUser();
-  const effectiveUserId = user?.id ?? initialUserId;
+  const effectiveUserId = user?.id;
   const queryClient = useQueryClient();
   const localLists = useLocalListsStore((state) => state.lists);
   const localItems = useLocalListsStore((state) => state.listItems);
   const remote = useQuery({
     queryKey: queryKeys.lists.all(effectiveUserId),
     queryFn: () => fetchCustomLists(queryClient, effectiveUserId),
-    enabled: !!isSignedIn || !!initialUserId,
+    enabled: !!isSignedIn,
   });
 
   const lists = useMemo(() => {
-    if (isSignedIn || (initialUserId && remote.data !== undefined)) {
+    if (isSignedIn) {
       return (remote.data ?? []).map((list) => ({
         ...list,
         _id: list.id,
@@ -79,7 +79,7 @@ export function useCustomLists(initialUserId?: string) {
         itemCount: items.length,
       };
     });
-  }, [isSignedIn, remote.data, localLists, localItems, initialUserId]);
+  }, [isSignedIn, remote.data, localLists, localItems]);
 
   return {
     lists,

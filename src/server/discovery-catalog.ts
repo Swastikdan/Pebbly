@@ -1,11 +1,13 @@
 import * as v from "valibot";
 
+import type { AdventureLevel } from "./schema/taste-profile";
 import type {
   DiscoveryFilters,
   DiscoveryItem,
   DiscoverySeed,
 } from "@/domain/discovery";
 import { GENRE_LIST } from "@/constants";
+import { DEFAULT_DISCOVERY_COUNT, discoveryGenreId } from "@/domain/discovery";
 import { getTmdbFetch } from "@/lib/tmdb";
 import {
   GenreSchema,
@@ -17,6 +19,9 @@ type Format = DiscoverySeed["mediaType"];
 type Signals = {
   preferredGenres: number[];
   dislikedGenres: number[];
+  dislikedThemes?: string[];
+  avoidTitles?: string[];
+  adventureLevel?: AdventureLevel;
   excluded: string[];
   enabled: boolean;
 };
@@ -118,28 +123,12 @@ export async function resolveReference(
     .map((match) => match.result);
 }
 
-const tvGenres = new Map([
-  [28, 10759],
-  [12, 10759],
-  [878, 10765],
-  [14, 10765],
-  [10752, 10768],
-]);
-const shared = new Set([16, 35, 80, 99, 18, 10751, 9648, 37]);
 function genreId(name: string, type: Format) {
   const key = normalize(name);
   const id = GENRE_LIST.find(
     (g) => normalize(g.name) === (key === "sci fi" ? "science fiction" : key),
   )?.id;
-  if (!id || shared.has(id)) return id;
-  const tvOnly = id >= 10759 && id <= 10768;
-  return type === "tv"
-    ? tvOnly
-      ? id
-      : tvGenres.get(id)
-    : tvOnly
-      ? undefined
-      : id;
+  return id === undefined ? undefined : discoveryGenreId(id, type);
 }
 
 function constraints(type: Format, f: DiscoveryFilters) {
@@ -273,11 +262,29 @@ function descriptors(row: Facts) {
   const keywords = row.keywords?.keywords ?? row.keywords?.results ?? [];
   return normalize([row.overview, ...keywords.map((k) => k.name)].join(" "));
 }
+function themeTerms(themes: string[]) {
+  return themes
+    .flatMap((theme) => theme.split(/[,/&]+/))
+    .map(normalize)
+    .filter((term) => term.length >= 3);
+}
+function matchesAvoidedTitle(title: string, avoided: string[]) {
+  if (!avoided.length) return false;
+  const normalized = normalize(title);
+  return avoided.some((entry) => {
+    const term = normalize(entry);
+    return (
+      term.length >= 2 && (normalized === term || normalized.includes(term))
+    );
+  });
+}
 function rank(
   candidate: Candidate,
   f: DiscoveryFilters,
   positive: number[],
   negative: number[],
+  dislikedThemeTerms: string[],
+  adventureLevel: AdventureLevel,
 ) {
   const { item, row, related } = candidate;
   const ids =
@@ -302,15 +309,29 @@ function rank(
     );
   });
   const votes = row.vote_count ?? 0;
-  const quality =
+  const baseQuality =
     ((row.vote_average ?? 0) * votes + 6 * 200) / (votes + 200) / 10;
+  const adventureBias =
+    adventureLevel === "familiar"
+      ? Math.min(0.15, Math.log10(votes + 1) * 0.03)
+      : adventureLevel === "adventurous"
+        ? votes >= 25 && votes < 2000 && (row.vote_average ?? 0) >= 6.5
+          ? 0.12
+          : 0
+        : 0;
+  const quality = Math.min(1, baseQuality + adventureBias);
   const affinity =
     (related.size + hits.length) / (f.seeds.length + f.moods.length || 1);
+  const themePenalty = dislikedThemeTerms.some((term) => words.includes(term))
+    ? 1
+    : 0;
   const preference =
     Number(ids.some((id) => positive.includes(id))) -
-    Number(ids.some((id) => negative.includes(id)));
+    Number(ids.some((id) => negative.includes(id))) -
+    themePenalty;
   const requestWeight = f.seeds.length || f.moods.length ? 0.6 : 0;
-  const tasteWeight = positive.length || negative.length ? 0.15 : 0;
+  const tasteWeight =
+    positive.length || negative.length || dislikedThemeTerms.length ? 0.15 : 0;
   const score =
     (requestWeight * affinity +
       0.25 * quality +
@@ -376,6 +397,7 @@ export async function discoverCatalog(
   excluded: string[],
   boost: number[],
   avoid: number[],
+  count = DEFAULT_DISCOVERY_COUNT,
 ): Promise<DiscoveryItem[]> {
   const blocked = new Set([
     ...excluded,
@@ -383,6 +405,13 @@ export async function discoverCatalog(
     ...signals.excluded,
     ...filters.seeds.map((s) => `${s.mediaType}:${s.tmdbId}`),
   ]);
+  const avoidedTitles = signals.enabled ? (signals.avoidTitles ?? []) : [];
+  const dislikedThemeTerms = signals.enabled
+    ? themeTerms(signals.dislikedThemes ?? [])
+    : [];
+  const adventureLevel: AdventureLevel = signals.enabled
+    ? (signals.adventureLevel ?? "balanced")
+    : "balanced";
   const positive = [
     ...boost,
     ...(signals.enabled ? signals.preferredGenres : []),
@@ -391,6 +420,9 @@ export async function discoverCatalog(
     ...avoid,
     ...(signals.enabled ? signals.dislikedGenres : []),
   ];
+  const poolCap = Math.min(60, Math.max(40, count * 3));
+  const verifyCap = Math.min(40, Math.max(12, count * 2));
+  const discoverPages = count > 12 ? [1, 2, 3] : [1, 2];
   const formats: Format[] =
     filters.format === "either" ? ["movie", "tv"] : [filters.format];
   const sources = formats.flatMap((type) => {
@@ -443,7 +475,7 @@ export async function discoverCatalog(
       rules.params.set("vote_count.gte", "25");
       rules.params.set("vote_count.lte", "1499");
     }
-    const paths = [1, 2].map((number) =>
+    const paths = discoverPages.map((number) =>
       page(`/discover/${type}?${rules.params}&page=${number}`),
     );
     // Trending can supplement a broad request without diluting narrow searches.
@@ -461,18 +493,30 @@ export async function discoverCatalog(
       const key = `${type}:${row.id}`;
       if (blocked.has(key)) continue;
       const item = seed(type, row);
-      if (!item || !accepts(item, row, false)) continue;
-      if (!pool.has(key) && pool.size < 40)
+      if (
+        !item ||
+        matchesAvoidedTitle(item.title, avoidedTitles) ||
+        !accepts(item, row, false)
+      )
+        continue;
+      if (!pool.has(key) && pool.size < poolCap)
         pool.set(key, { item, row, related: new Set(), accepts });
       if (reference) pool.get(key)?.related.add(reference);
     }
   }
   const score = (candidate: Candidate) =>
-    rank(candidate, filters, positive, negative);
+    rank(
+      candidate,
+      filters,
+      positive,
+      negative,
+      dislikedThemeTerms,
+      adventureLevel,
+    );
   const candidates = [...pool.values()]
     .map((candidate) => ({ candidate, score: score(candidate).score }))
     .sort((a, b) => b.score - a.score)
-    .slice(0, 12);
+    .slice(0, verifyCap);
   const verified: ReturnType<typeof rank>[] = [];
   for (let i = 0; i < candidates.length; i += 4) {
     const batch = await Promise.all(
@@ -481,12 +525,14 @@ export async function discoverCatalog(
         const row = await details(mediaType, tmdbId);
         if (row?.id !== tmdbId) return null;
         const item = seed(mediaType, row);
-        return item && candidate.accepts(item, row, true)
+        return item &&
+          !matchesAvoidedTitle(item.title, avoidedTitles) &&
+          candidate.accepts(item, row, true)
           ? score({ ...candidate, item, row })
           : null;
       }),
     );
     for (const entry of batch) if (entry) verified.push(entry);
   }
-  return varied(verified, 6);
+  return varied(verified, count);
 }

@@ -3,12 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 
 import type {
+  useFilteredWatchlist,
   WatchlistFilter,
   WatchlistReactionFilter,
   WatchlistSort,
 } from "@/hooks/use-filtered-watchlist";
-import { useFilteredWatchlist } from "@/hooks/use-filtered-watchlist";
-import { useWatchlist } from "@/hooks/use-watchlist";
 import { fetchWatchlistPage } from "@/lib/data/watchlist-queries";
 import { queryKeys } from "@/lib/query/keys";
 import { mapWatchlistRowToItem } from "@/stores/watchlist-store";
@@ -20,6 +19,7 @@ type PageArgs = {
   mediaFilter: "all" | "movie" | "tv";
   sortBy: WatchlistSort;
   pageSize?: number;
+  localFilters: ReturnType<typeof useFilteredWatchlist>;
 };
 
 export function useWatchlistPage(args: PageArgs) {
@@ -59,7 +59,7 @@ export function useWatchlistPage(args: PageArgs) {
         },
         user?.id,
       ),
-    enabled: isSignedIn,
+    enabled: !!isSignedIn,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
@@ -77,8 +77,7 @@ export function useWatchlistPage(args: PageArgs) {
     setPage(1);
   }
 
-  const watchlist = useWatchlist({ enabled: !isSignedIn });
-  const localFilters = useFilteredWatchlist(watchlist.watchlist);
+  const { localFilters } = args;
   const localPageSize = args.pageSize ?? 30;
   const localTotalPages = Math.max(
     1,
@@ -127,7 +126,7 @@ export function useWatchlistPage(args: PageArgs) {
 
   useEffect(() => {
     if (isSignedIn && remote.data && page > remote.data.pages.length) {
-      setPage(remote.data.pages.length);
+      setPage(Math.max(1, remote.data.pages.length));
     }
   }, [isSignedIn, page, remote.data]);
 
@@ -139,7 +138,7 @@ export function useWatchlistPage(args: PageArgs) {
           safePage * localPageSize,
         ),
     counts: isSignedIn && remoteCounts ? remoteCounts : localFilters.counts,
-    totalCount: isSignedIn ? totalCount : watchlist.watchlist.length,
+    totalCount: isSignedIn ? totalCount : localFilters.filteredWatchlist.length,
     currentPage: isSignedIn ? remoteSafePage : safePage,
     totalPages: isSignedIn ? totalPages : localTotalPages,
     hasNextPage: isSignedIn
@@ -149,7 +148,7 @@ export function useWatchlistPage(args: PageArgs) {
       ? // Keep the current page visible during background refreshes (for example
         // after focus or cross-device sync); only show skeletons on first load.
         remote.isPending
-      : watchlist.loading,
+      : !isLoaded,
     error: remote.error,
     goToPage,
     isReady: isLoaded,

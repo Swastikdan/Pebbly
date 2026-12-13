@@ -9,6 +9,7 @@ import { discoveryKey, emptyDiscoveryFilters } from "@/domain/discovery";
 export type Session = {
   filters: DiscoveryFilters;
   result?: DiscoveryResponse;
+  prompt?: string;
   topPick?: DiscoveryItem;
   batches: string[][];
   hidden: string[];

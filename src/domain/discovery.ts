@@ -46,6 +46,10 @@ export const emptyDiscoveryFilters: DiscoveryFilters = {
   moods: [],
   seeds: [],
 };
+export const DISCOVERY_COUNTS = [6, 10, 15, 20] as const;
+export const DEFAULT_DISCOVERY_COUNT = 6;
+export const MAX_DISCOVERY_COUNT = 24;
+
 export const discoveryKey = (item: DiscoverySeed) =>
   `${item.mediaType}:${item.tmdbId}`;
 export type DiscoveryResponse = {
@@ -56,4 +60,25 @@ export type DiscoveryResponse = {
   clarify?: string;
   checkCompleted?: boolean;
   pickOne?: boolean;
+  savedListId?: string;
 };
+
+const tvGenres = new Map([
+  [28, 10759],
+  [12, 10759],
+  [878, 10765],
+  [14, 10765],
+  [10752, 10768],
+]);
+const shared = new Set([16, 35, 80, 99, 18, 10751, 9648, 37]);
+export function discoveryGenreId(id: number, type: DiscoverySeed["mediaType"]) {
+  if (!id || shared.has(id)) return id;
+  const tvOnly = id >= 10759 && id <= 10768;
+  return type === "tv"
+    ? tvOnly
+      ? id
+      : tvGenres.get(id)
+    : tvOnly
+      ? undefined
+      : id;
+}

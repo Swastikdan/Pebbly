@@ -272,4 +272,35 @@ describe("Discover catalog", () => {
       /^TMDB catalog unavailable$/,
     );
   });
+  it("supports custom result counts and honors taste profile exclusions and themes", async () => {
+    const rows = Array.from({ length: 18 }, (_, i) =>
+      film(i + 1, {
+        title: i === 0 ? "Star Wars: A New Hope" : `Film ${i + 1}`,
+        overview:
+          i === 1
+            ? "Relies on jump scares in a haunted house."
+            : "Great story.",
+      }),
+    );
+    fixture(rows);
+    const items = await discoverCatalog(
+      emptyDiscoveryFilters,
+      {
+        enabled: true,
+        preferredGenres: [],
+        dislikedGenres: [],
+        dislikedThemes: ["Jump Scares"],
+        avoidTitles: ["Star Wars"],
+        adventureLevel: "balanced",
+        excluded: [],
+      },
+      [],
+      [],
+      [],
+      10,
+    );
+    expect(items).toHaveLength(10);
+    expect(items.some((item) => item.tmdbId === 1)).toBe(false);
+    expect(items[0].tmdbId).not.toBe(2);
+  });
 });

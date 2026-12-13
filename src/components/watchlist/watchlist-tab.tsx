@@ -28,9 +28,9 @@ export function WatchlistTab() {
   const localEpisodes = useLocalProgressStore((s) => s.watchedEpisodes);
   const localLists = useLocalListsStore((s) => s.lists);
   const hasGuestData =
-    localMedia.length > 0 ||
-    Object.values(localEpisodes).some(Boolean) ||
-    localLists.length > 0;
+    (localMedia?.length ?? 0) > 0 ||
+    Object.values(localEpisodes ?? {}).some(Boolean) ||
+    (localLists?.length ?? 0) > 0;
 
   const importInputId = useId();
   const { watchlist: watchlistData } = useWatchlist({ enabled: !isSignedIn });
@@ -93,6 +93,7 @@ export function WatchlistTab() {
   }, [filterKey]);
 
   const pageState = useWatchlistPage({
+    localFilters: filters,
     searchQuery: debouncedSearchQuery,
     activeFilter,
     reactionFilter,
@@ -261,7 +262,10 @@ export function WatchlistTab() {
         </div>
       )}
 
-      {(watchlistLoading || totalCount > 0) && (
+      {(watchlistLoading ||
+        libraryCount > 0 ||
+        filters.activeSecondaryCount > 0 ||
+        displayCounts.dropped > 0) && (
         <WatchlistFilters
           filters={filters}
           counts={displayCounts}
@@ -274,7 +278,12 @@ export function WatchlistTab() {
       <WatchlistGrid
         items={displayItems}
         loading={watchlistLoading}
-        errorMessage={error ? error.message : null}
+        errorMessage={
+          error?.message ??
+          (isSignedIn && pageState.error
+            ? "Couldn’t load your watchlist. Try again."
+            : null)
+        }
         totalWatchlistCount={libraryCount}
         hasActiveFilters={
           activeFilter !== "all" ||

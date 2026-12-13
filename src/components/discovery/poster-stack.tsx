@@ -4,7 +4,7 @@ export function PosterStack() {
     <svg
       aria-hidden="true"
       viewBox="0 0 176 100"
-      className="mx-auto mb-5 w-36 sm:w-44"
+      className="mx-auto mb-3 w-20 sm:w-24"
     >
       <g transform="rotate(-15 54 78)">
         <rect x="22" y="12" width="57" height="80" rx="5" fill="#ebaa65" />

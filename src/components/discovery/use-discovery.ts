@@ -1,4 +1,6 @@
+import { useUser } from "@clerk/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import type { Session } from "./session";
 import type {
@@ -6,6 +8,8 @@ import type {
   DiscoveryItem,
   DiscoverySeed,
 } from "@/domain/discovery";
+import { DEFAULT_DISCOVERY_COUNT } from "@/domain/discovery";
+import { queryKeys } from "@/lib/query/keys";
 import { discover } from "@/server/fns/discovery";
 import { ApiError, unwrap } from "@/server/schema/common";
 import {
@@ -15,10 +19,17 @@ import {
   reactToPick,
 } from "./session";
 
-export function useDiscovery(seeds: DiscoverySeed[], privateMode: boolean) {
+export function useDiscovery(
+  seeds: DiscoverySeed[],
+  privateMode: boolean,
+  saveToPicks = true,
+) {
+  const { user } = useUser();
+  const queryClient = useQueryClient();
   const [session, setSession] = useState(() => initialSession(seeds));
   const [previous, setPrevious] = useState<Session>();
   const [text, setText] = useState("");
+  const [count, setCount] = useState<number>(DEFAULT_DISCOVERY_COUNT);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [single, setSingle] = useState(false);
@@ -57,7 +68,12 @@ export function useDiscovery(seeds: DiscoverySeed[], privateMode: boolean) {
     };
   }, [reset]);
   const run = useCallback(
-    async (next: Session, prompt = "", lookup = false) => {
+    async (
+      next: Session,
+      prompt = "",
+      lookup = false,
+      requestedCount = count,
+    ) => {
       active.current?.abort();
       const controller = new AbortController();
       active.current = controller;
@@ -72,6 +88,8 @@ export function useDiscovery(seeds: DiscoverySeed[], privateMode: boolean) {
               text: prompt || undefined,
               lookup,
               privateMode,
+              saveToPicks: !lookup && saveToPicks,
+              count: requestedCount,
               checkCompleted: next.completed,
               excluded: [...next.hidden, ...next.batches.flat()],
               boost: next.boost,
@@ -82,16 +100,34 @@ export function useDiscovery(seeds: DiscoverySeed[], privateMode: boolean) {
         );
         if (controller.signal.aborted) return;
         setPrevious(session);
-        setSession(acceptResult(next, response));
+        setSession(
+          acceptResult({ ...next, prompt: prompt || next.prompt }, response),
+        );
         setText(
           response.clarify && !response.choices && !response.checkCompleted
             ? prompt
             : "",
         );
         setSingle(!!response.pickOne);
+        if (response.savedListId) {
+          for (const queryKey of [
+            queryKeys.lists.all(user?.id),
+            queryKeys.lists.items(response.savedListId, user?.id),
+            queryKeys.lists.collectionPagesPrefix(
+              response.savedListId,
+              user?.id,
+            ),
+            queryKeys.recommendations.history(user?.id),
+            ...response.items.map((item) =>
+              queryKeys.lists.itemLists(item.tmdbId, item.mediaType, user?.id),
+            ),
+          ]) {
+            void queryClient.invalidateQueries({ queryKey });
+          }
+        }
       } catch (cause) {
         if (controller.signal.aborted) return;
-        retry.current = () => void run(next, prompt, lookup);
+        retry.current = () => void run(next, prompt, lookup, requestedCount);
         setError(
           cause instanceof ApiError
             ? cause.message
@@ -104,7 +140,7 @@ export function useDiscovery(seeds: DiscoverySeed[], privateMode: boolean) {
         }
       }
     },
-    [session, privateMode],
+    [session, privateMode, saveToPicks, count, queryClient, user?.id],
   );
   const launch = useRef(seeds.length > 0);
   useEffect(() => {
@@ -167,10 +203,23 @@ export function useDiscovery(seeds: DiscoverySeed[], privateMode: boolean) {
       setSession({ ...session, filters });
     }
   }
+  function changeCount(nextCount: number) {
+    setCount(nextCount);
+    if (session.result) {
+      void run(
+        { ...session, batches: [], completed: false },
+        "",
+        false,
+        nextCount,
+      );
+    }
+  }
   return {
     session,
     text,
     setText,
+    count,
+    changeCount,
     busy,
     error,
     submit,
@@ -182,13 +231,23 @@ export function useDiscovery(seeds: DiscoverySeed[], privateMode: boolean) {
       ),
     edit,
     refine,
+    suggest: (label: string, patch: Partial<DiscoveryFilters>) => {
+      setText(label);
+      void run({
+        ...session,
+        prompt: label,
+        filters: { ...session.filters, ...patch },
+        batches: [],
+        completed: false,
+      });
+    },
     feedback,
     another,
     reset,
     cancel,
     undo: previous ? undo : undefined,
     single,
-    setSingle,
+
     retry: () => retry.current?.(),
   };
 }

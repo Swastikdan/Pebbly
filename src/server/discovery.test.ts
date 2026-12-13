@@ -97,4 +97,26 @@ describe("Discovery orchestration", () => {
         .filters,
     ).toMatchObject({ seeds: [seed], moods: ["lighter"], maxMinutes: 119 });
   });
+  it("forwards custom requested count up to 24 picks", async () => {
+    await runDiscovery(db, "viewer", {
+      filters,
+      privateMode: true,
+      count: 15,
+    });
+    expect(vi.mocked(discoverCatalog)).toHaveBeenCalledWith(
+      filters,
+      expect.anything(),
+      [],
+      [],
+      [],
+      15,
+    );
+    expect(
+      v.safeParse(discoveryRequestSchema, {
+        filters,
+        privateMode: true,
+        count: 25,
+      }).success,
+    ).toBe(false);
+  });
 });

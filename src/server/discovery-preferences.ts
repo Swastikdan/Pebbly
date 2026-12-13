@@ -2,6 +2,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 
 import type { Db } from "./db/client";
 import type { PreferenceUpdate } from "./schema/discovery-preferences";
+import type { AdventureLevel } from "./schema/taste-profile";
 import { GENRE_LIST } from "@/constants";
 import {
   discoveryPreferences as prefs,
@@ -94,10 +95,16 @@ export async function getDiscoverySignals(
 ) {
   const preferredGenres: number[] = [];
   const dislikedGenres: number[] = [];
+  const dislikedThemes: string[] = [];
+  const avoidTitles: string[] = [];
+  let adventureLevel: AdventureLevel = "balanced";
   const excluded = new Set<string>();
   const empty = {
     preferredGenres,
     dislikedGenres,
+    dislikedThemes,
+    avoidTitles,
+    adventureLevel,
     excluded: [],
     enabled: false,
   };
@@ -118,11 +125,18 @@ export async function getDiscoverySignals(
   if (active) {
     const [profile] = await db
       .select({
+        adventureLevel: taste.adventureLevel,
         preferred: taste.preferredGenres,
         disliked: taste.dislikedGenres,
+        dislikedThemes: taste.dislikedThemes,
+        avoidTitles: taste.avoidTitles,
       })
       .from(taste)
       .where(eq(taste.userId, userId));
+    if (profile?.adventureLevel) adventureLevel = profile.adventureLevel;
+    if (profile?.dislikedThemes?.length)
+      dislikedThemes.push(...profile.dislikedThemes);
+    if (profile?.avoidTitles?.length) avoidTitles.push(...profile.avoidTitles);
     for (const genre of GENRE_LIST) {
       if (profile?.preferred.includes(genre.name))
         preferredGenres.push(genre.id);
@@ -163,6 +177,9 @@ export async function getDiscoverySignals(
       return {
         preferredGenres: [],
         dislikedGenres: [],
+        dislikedThemes: [],
+        avoidTitles: [],
+        adventureLevel: "balanced" as const,
         excluded: [],
         enabled: false,
       };
@@ -170,6 +187,9 @@ export async function getDiscoverySignals(
   return {
     preferredGenres,
     dislikedGenres,
+    dislikedThemes,
+    avoidTitles,
+    adventureLevel,
     excluded: [...excluded],
     enabled: !!active,
   };

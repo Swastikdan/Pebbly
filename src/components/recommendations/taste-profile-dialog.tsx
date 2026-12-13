@@ -314,8 +314,8 @@ export function TasteProfileDialog({
       <DialogPopup className="ph-no-capture flex h-[min(540px,90vh)] w-full max-w-2xl flex-col gap-0 overflow-hidden p-0">
         <ModalHeader
           icon={Sparkles}
-          title="Account taste profile"
-          subtitle="Discover uses your preferred and disliked genres when personalization is on."
+          title="AI Taste Profile"
+          subtitle="Fine-tune how Pebbly builds recommendations for you."
         />
 
         <div

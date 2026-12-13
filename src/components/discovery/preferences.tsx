@@ -6,7 +6,15 @@ import type {
   DiscoveryChoice,
   PreferenceUpdate,
 } from "@/server/schema/discovery-preferences";
+import {
+  Accordion,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { toast } from "@/lib/notifications";
 import { queryKeys } from "@/lib/query/keys";
 import {
@@ -85,7 +93,13 @@ function usePreferences() {
     if (account && query.data)
       mutation.mutate({ account, action, revision: query.data.revision });
   };
-  return { query, save, pending: mutation.isPending, account };
+  return {
+    query,
+    save,
+    mutateAsync: mutation.mutateAsync,
+    pending: mutation.isPending,
+    account,
+  };
 }
 
 export function useDiscoverPreferences() {
@@ -112,8 +126,32 @@ export function useDiscoverPreferences() {
   };
 }
 
+export function PreferenceRow({
+  title,
+  description,
+  enabled,
+  onChange,
+}: {
+  title: string;
+  description: string;
+  enabled: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-5 py-3">
+      <div>
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+          {description}
+        </p>
+      </div>
+      <ToggleSwitch enabled={enabled} label={title} onChange={onChange} />
+    </div>
+  );
+}
+
 export function DiscoverPreferences({ onChange }: { onChange?: () => void }) {
-  const { query, save, pending, account } = usePreferences();
+  const { query, save, mutateAsync, pending, account } = usePreferences();
   const data = query.data;
   const [expanded, setExpanded] = useState(false);
   // The homepage and collapsed controls never fetch remembered titles.
@@ -146,132 +184,117 @@ export function DiscoverPreferences({ onChange }: { onChange?: () => void }) {
         Loading Discover settings…
       </p>
     );
+  const confirmChange = (type: "reset" | "clear") =>
+    mutateAsync({ account, revision: data.revision, action: { type } });
   return (
     <fieldset
       disabled={pending}
-      className="ph-no-capture ph-mask mt-3 min-w-0 space-y-3 text-sm"
+      className="ph-no-capture ph-mask min-w-0 divide-y text-sm"
       data-private="true"
     >
-      <label className="flex items-center gap-2 font-medium">
-        <input
-          type="checkbox"
-          className="accent-primary size-4"
-          checked={data.enabled}
-          onChange={(e) => save({ type: "enable", value: e.target.checked })}
+      <PreferenceRow
+        title="Personalized picks"
+        description="Use your genres and remembered choices in Discover and on Home. Turning this off keeps your choices."
+        enabled={data.enabled}
+        onChange={(value) => save({ type: "enable", value })}
+      />
+      {data.enabled && (
+        <PreferenceRow
+          title="Use my watchlist"
+          description="Skip completed titles and anything marked “Not for me”."
+          enabled={data.library}
+          onChange={(value) => save({ type: "library", value })}
         />
-        Personalize Discover
-      </label>
-      <p className="text-muted-foreground">
-        Use your account’s genre preferences and remembered choices for Discover
-        picks, including on Home. Turning this off keeps your choices until you
-        clear them.
-      </p>
-      <label className="flex items-center gap-2 has-disabled:opacity-60">
-        <input
-          type="checkbox"
-          className="accent-primary size-4"
-          disabled={!data.enabled}
-          checked={data.library}
-          onChange={(e) => save({ type: "library", value: e.target.checked })}
-        />
-        Use my completed titles and reactions
-      </label>
-      {data.library && (
-        <p className="text-muted-foreground">
-          Skip completed titles and titles marked “Not for me”.
-        </p>
       )}
-      <details
-        open={expanded}
-        onToggle={(e) => setExpanded(e.currentTarget.open)}
-      >
-        <summary className="cursor-pointer font-medium">
-          Remembered choices
-        </summary>
-        {!expanded ? null : choices.isError ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void choices.refetch()}
-          >
-            Retry loading choices
-          </Button>
-        ) : !choices.data ? (
-          <p>Loading choices…</p>
-        ) : choices.data.length === 0 ? (
-          <p className="text-muted-foreground mt-2">
-            No remembered choices yet.
-          </p>
-        ) : (
-          <>
-            <ul className="mt-2 max-h-64 divide-y overflow-y-auto">
-              {choices.data.map((item) => (
-                <li
-                  key={item.mediaType + item.tmdbId}
-                  className="flex items-center justify-between gap-3 py-2"
-                >
-                  <div className="min-w-0 break-words">
-                    {item.title}
-                    <div className="text-muted-foreground text-xs">
-                      {item.mediaType === "tv" ? "TV" : "Movie"} ·{" "}
-                      {
-                        { like: "Liked", dislike: "Disliked", hide: "Hidden" }[
-                          item.feedback
-                        ]
-                      }{" "}
-                      · {new Date(item.updatedAt).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Remove ${item.title} from remembered choices`}
-                    onClick={() =>
-                      save({
-                        type: "remove",
-                        mediaType: item.mediaType,
-                        tmdbId: item.tmdbId,
-                      })
-                    }
-                  >
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (window.confirm("Clear all remembered Discover choices?"))
-                  save({ type: "clear" });
-              }}
-            >
-              Clear all
+      <Accordion onValueChange={(values) => setExpanded(values.length > 0)}>
+        <AccordionItem>
+          <AccordionTrigger className="py-3">
+            Remembered choices
+          </AccordionTrigger>
+          <AccordionPanel>
+            {!expanded ? null : choices.isError ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void choices.refetch()}
+              >
+                Retry loading choices
+              </Button>
+            ) : !choices.data ? (
+              <p>Loading choices…</p>
+            ) : choices.data.length === 0 ? (
+              <p className="text-muted-foreground mt-2">
+                No remembered choices yet.
+              </p>
+            ) : (
+              <>
+                <ul className="mt-2 max-h-64 divide-y overflow-y-auto">
+                  {choices.data.map((item) => (
+                    <li
+                      key={item.mediaType + item.tmdbId}
+                      className="flex items-center justify-between gap-3 py-2"
+                    >
+                      <div className="min-w-0 break-words">
+                        {item.title}
+                        <div className="text-muted-foreground text-xs">
+                          {item.mediaType === "tv" ? "TV" : "Movie"} ·{" "}
+                          {
+                            {
+                              like: "Liked",
+                              dislike: "Disliked",
+                              hide: "Hidden",
+                            }[item.feedback]
+                          }{" "}
+                          · {new Date(item.updatedAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove ${item.title} from remembered choices`}
+                        onClick={() =>
+                          save({
+                            type: "remove",
+                            mediaType: item.mediaType,
+                            tmdbId: item.tmdbId,
+                          })
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+
+                <ConfirmDialog
+                  trigger={
+                    <Button variant="outline" size="sm">
+                      Clear all
+                    </Button>
+                  }
+                  title="Clear remembered choices?"
+                  description="Discover will forget your likes, dislikes and hidden titles. Your watchlist stays unchanged."
+                  action="Clear all"
+                  onConfirm={() => confirmChange("clear")}
+                />
+              </>
+            )}
+          </AccordionPanel>
+        </AccordionItem>
+      </Accordion>
+      <div className="pt-3">
+        <ConfirmDialog
+          trigger={
+            <Button variant="outline" size="sm" disabled={!data.revision}>
+              Reset Discover
             </Button>
-          </>
-        )}
-      </details>
-      <p className="text-muted-foreground">
-        Reset turns off personalization and clears remembered choices. Your
-        watchlist, saved picks, account taste settings and earlier feedback stay
-        intact.
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={data.revision === 0}
-        onClick={() => {
-          if (
-            window.confirm(
-              "Turn off personalization and clear all remembered choices?",
-            )
-          )
-            save({ type: "reset" });
-        }}
-      >
-        Reset Discover
-      </Button>
+          }
+          title="Reset Discover?"
+          description="This turns off personalization and clears remembered choices. Your watchlist, collections, past picks and account preferences stay unchanged."
+          action="Reset Discover"
+          onConfirm={() => confirmChange("reset")}
+        />
+      </div>
     </fieldset>
   );
 }

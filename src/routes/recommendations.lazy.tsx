@@ -1,23 +1,37 @@
 import { useUser } from "@clerk/react";
 import { useEffect, useState } from "react";
-import { createLazyFileRoute, Link, useLocation } from "@tanstack/react-router";
+import {
+  createLazyFileRoute,
+  Link,
+  useCanGoBack,
+  useLocation,
+} from "@tanstack/react-router";
 import * as v from "valibot";
 
 import type { DiscoveryFilters, DiscoverySeed } from "@/domain/discovery";
-import { FilterButton, FilterChips } from "@/components/discovery/filters";
+import {
+  CountSelect,
+  FilterButton,
+  FilterChips,
+  FormatSelect,
+} from "@/components/discovery/filters";
 import { PastPicks } from "@/components/discovery/past-picks";
 import { PosterStack } from "@/components/discovery/poster-stack";
 import {
   DiscoverPreferences,
+  PreferenceRow,
   useDiscoverPreferences,
 } from "@/components/discovery/preferences";
-import { Results, SavePicks } from "@/components/discovery/results";
+import { PebblyPicksLink, Results } from "@/components/discovery/results";
 import { useDiscovery } from "@/components/discovery/use-discovery";
 import { GoBack } from "@/components/go-back";
 import { TasteProfileDialog } from "@/components/recommendations/taste-profile-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogPopup, DialogTitle } from "@/components/ui/dialog";
-import { ArrowUp, Dices, SlidersHorizontal } from "@/components/ui/hugeicons";
+import { Dialog, DialogPopup } from "@/components/ui/dialog";
+import { Dices, Sparkles, UserCog } from "@/components/ui/hugeicons";
+import { ModalBody, ModalHeader } from "@/components/ui/modal-parts";
+import { Spinner } from "@/components/ui/spinner";
+import { IS_DEV_BUILD } from "@/constants";
 import { discoveryKey, discoverySeedSchema } from "@/domain/discovery";
 import { mediaDetailRoute } from "@/lib/route-helpers";
 
@@ -34,9 +48,10 @@ function DiscoverPage() {
 
 function DiscoverAccount({ userId }: { userId: string }) {
   const { activeId } = Route.useSearch();
+  const canGoBack = useCanGoBack();
   const navigate = Route.useNavigate();
   const locationSeeds = useLocation({
-    select: (location) => location.state.discoverSeeds,
+    select: (location) => location.state?.discoverSeeds,
   });
   const [seeds, setSeeds] = useState(() => {
     const parsed = v.safeParse(
@@ -62,51 +77,62 @@ function DiscoverAccount({ userId }: { userId: string }) {
   const personalized = prefs.enabled && !privateVisit;
   return (
     <section
-      className="ph-no-capture ph-mask mx-auto w-full max-w-5xl px-4 pt-5 pb-24 sm:px-8"
+      className="ph-no-capture ph-mask mx-auto flex min-h-dvh w-full max-w-7xl flex-col p-5 pb-16"
       data-private="true"
     >
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <GoBack title="Back" />
-        <div className="flex flex-wrap items-center">
+      <div className="flex items-center justify-between gap-2">
+        <GoBack title="Back" link={canGoBack ? undefined : "/"} />
+        <div className="flex items-center gap-2">
           <PastPicks
             userId={userId}
             activeId={activeId}
             clearLink={() => void navigate({ replace: true, search: {} })}
           />
-          <Button variant="ghost" onClick={() => setSettings(true)}>
-            <SlidersHorizontal />
-            Personalize · {personalized ? "On" : "Off"}
+          <Button
+            variant="secondary"
+            className="max-sm:size-9 max-sm:p-0"
+            aria-label={`Personalize Discover, ${personalized ? "on" : "off"}`}
+            onClick={() => setSettings(true)}
+          >
+            <UserCog aria-hidden="true" />
+            <span className="hidden sm:inline">Personalize</span>
+            {personalized && (
+              <span className="bg-success-foreground size-1.5 rounded-full" />
+            )}
           </Button>
         </div>
       </div>
       <Dialog open={settings} onOpenChange={setSettings}>
         <DialogPopup
           bottomStickOnMobile
-          className="ph-no-capture overflow-y-auto p-6"
+          className="ph-no-capture ph-mask max-w-md gap-0 overflow-hidden p-0"
         >
-          <DialogTitle>Discover settings</DialogTitle>
-          {prefs.enabled && (
-            <label className="mt-4 flex items-center gap-2 border-b pb-4 text-sm">
-              <input
-                type="checkbox"
-                checked={privateVisit}
-                onChange={(e) => setPrivateVisit(e.target.checked)}
-              />
-              Use only this request for this visit
-            </label>
-          )}
-          <DiscoverPreferences />
-          {personalized && (
-            <div className="mt-4">
+          <ModalHeader icon={UserCog} title="Personalize Discover" />
+          <ModalBody
+            className={`pt-1 ${IS_DEV_BUILD ? "max-sm:pb-16" : "max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]"}`}
+          >
+            {prefs.enabled && (
+              <div className="border-b">
+                <PreferenceRow
+                  title="Private visit"
+                  description="Ignore my preferences and watchlist for this visit."
+                  enabled={privateVisit}
+                  onChange={setPrivateVisit}
+                />
+              </div>
+            )}
+            <DiscoverPreferences />
+            <div className="mt-3">
               <TasteProfileDialog
                 trigger={
-                  <Button variant="outline">
-                    Manage account genre preferences
+                  <Button variant="secondary" size="sm" className="gap-1.5">
+                    <Sparkles aria-hidden="true" className="size-3.5" />
+                    Open AI Taste Profile
                   </Button>
                 }
               />
             </div>
-          )}
+          </ModalBody>
         </DialogPopup>
       </Dialog>
       {prefs.loading ? (
@@ -118,6 +144,7 @@ function DiscoverAccount({ userId }: { userId: string }) {
           key={`${String(personalized)}:${String(prefs.library)}`}
           seeds={seeds}
           personalized={personalized}
+          privateVisit={privateVisit}
           remember={prefs.remember}
         />
       )}
@@ -125,46 +152,68 @@ function DiscoverAccount({ userId }: { userId: string }) {
   );
 }
 
-const examples: [string, Partial<DiscoveryFilters>][] = [
-  ["A feel-good comedy", { genres: ["Comedy"], moods: ["feel-good"] }],
-  ["Malayalam thrillers", { language: "ml", genres: ["Thriller"] }],
-  ["Sci-fi under two hours", { genres: ["Science Fiction"], maxMinutes: 119 }],
-];
+function examples(
+  format: DiscoveryFilters["format"],
+): [string, Partial<DiscoveryFilters>][] {
+  return [
+    ["A feel-good comedy", { genres: ["Comedy"], moods: ["feel-good"] }],
+    format === "tv"
+      ? ["Korean mysteries", { language: "ko", genres: ["Mystery"] }]
+      : ["Malayalam thrillers", { language: "ml", genres: ["Thriller"] }],
+    format !== "movie"
+      ? [
+          "Mind-bending sci-fi",
+          { genres: ["Science Fiction"], moods: ["mind-bending"] },
+        ]
+      : [
+          "Sci-fi under two hours",
+          { genres: ["Science Fiction"], maxMinutes: 119 },
+        ],
+  ];
+}
 
 function Workspace({
   seeds,
   personalized,
+  privateVisit,
   remember,
 }: {
   seeds: DiscoverySeed[];
   personalized: boolean;
+  privateVisit: boolean;
   remember: ReturnType<typeof useDiscoverPreferences>["remember"];
 }) {
-  const flow = useDiscovery(seeds, !personalized);
+  const flow = useDiscovery(seeds, !personalized, !privateVisit);
   const { filters, result, completed } = flow.session;
-  const items = result?.items ?? [];
-  const intro = !result && !flow.busy;
+  const items =
+    flow.single && flow.session.topPick
+      ? [flow.session.topPick]
+      : (result?.items ?? []);
+  const intro = !result;
   return (
     <>
       <div
         className={
           intro
-            ? "mx-auto max-w-3xl pt-[clamp(1.5rem,6vh,5rem)]"
-            : "mx-auto max-w-3xl pt-8"
+            ? "mx-auto my-auto w-full max-w-xl py-10 sm:pb-28"
+            : "mx-auto w-full max-w-xl pt-4"
         }
       >
         {intro && <PosterStack />}
         <h1
           className={
             intro
-              ? "mb-7 text-center text-[clamp(2rem,5vw,3.6rem)] leading-[1.06] font-semibold tracking-tight text-balance"
-              : "mb-4 text-2xl font-semibold tracking-tight"
+              ? "font-heading mb-5 text-center text-xl leading-tight font-semibold tracking-tight text-balance sm:text-2xl"
+              : "mb-2 text-xl font-semibold tracking-tight"
           }
         >
           {intro ? "What do you feel like watching?" : "Discover"}
         </h1>
+        {result && flow.session.prompt && (
+          <p className="mb-3 text-sm break-words">{flow.session.prompt}</p>
+        )}
         <form
-          className="bg-card border-border focus-within:border-foreground/50 rounded-2xl border p-2 shadow-sm transition-colors"
+          className="bg-card border-border focus-within:border-foreground/50 rounded-xl border p-2 transition-colors"
           onSubmit={(e) => {
             e.preventDefault();
             flow.submit();
@@ -174,7 +223,7 @@ function Workspace({
             aria-label={
               result ? "Refine your picks" : "Describe a movie or show"
             }
-            className="block w-full resize-none bg-transparent px-3 py-2 text-base outline-none sm:text-lg"
+            className="block w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none sm:text-sm"
             autoComplete="off"
             spellCheck={false}
             placeholder={
@@ -183,7 +232,7 @@ function Workspace({
                 : "Something like Knives Out, but a little lighter…"
             }
             maxLength={500}
-            rows={2}
+            rows={intro ? 2 : 1}
             value={flow.text}
             disabled={flow.busy}
             onChange={(e) => flow.setText(e.target.value)}
@@ -199,37 +248,46 @@ function Workspace({
             }}
           />
           <div className="flex flex-wrap items-center gap-1">
-            <select
-              className="bg-secondary h-10 cursor-pointer rounded-lg px-2 text-sm font-medium"
-              aria-label="Format"
-              value={filters.format}
-              onChange={(e) =>
-                flow.edit({
-                  ...filters,
-                  format: e.target.value as DiscoveryFilters["format"],
-                })
+            <FormatSelect filters={filters} change={flow.edit} />
+            <CountSelect
+              count={flow.count}
+              change={flow.changeCount}
+              disabled={flow.busy}
+            />
+            <FilterButton
+              filters={filters}
+              apply={(next) => flow.refine(next, flow.text.trim())}
+            />
+            <TasteProfileDialog
+              trigger={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label="AI Taste Profile"
+                  title="AI Taste Profile"
+                  className="gap-1.5 px-2 text-xs"
+                >
+                  <Sparkles
+                    aria-hidden="true"
+                    className="text-primary size-3.5"
+                  />
+                  <span className="hidden sm:inline">Taste Profile</span>
+                </Button>
               }
-            >
-              <option value="movie">Movies</option>
-              <option value="tv">Shows</option>
-              <option value="either">Either</option>
-            </select>
-            <FilterButton filters={filters} apply={flow.refine} />
+            />
             {flow.busy ? (
               <Button
                 variant="secondary"
+                size="sm"
                 className="ml-auto"
                 onClick={flow.cancel}
               >
                 Cancel
               </Button>
             ) : (
-              <Button className="ml-auto h-10 rounded-xl" type="submit">
-                <span className="hidden min-[380px]:inline">
-                  {result ? "Update" : "Find picks"}
-                </span>
-                <ArrowUp />
-                <span className="sr-only min-[380px]:hidden">Find picks</span>
+              <Button size="sm" className="ml-auto text-xs" type="submit">
+                {result ? "Update" : "Find picks"}
               </Button>
             )}
           </div>
@@ -252,27 +310,35 @@ function Workspace({
           </Button>
         )}
         {intro && (
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {examples.map(([label, patch]) => (
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {examples(filters.format).map(([label, patch]) => (
               <Button
                 key={label}
-                className="rounded-full"
+                size="sm"
+                className="text-xs"
                 variant="outline"
-                onClick={() => flow.refine({ ...filters, ...patch })}
+                disabled={flow.busy}
+                onClick={() => flow.suggest(label, patch)}
               >
                 {label}
               </Button>
             ))}
-            <Button variant="ghost" onClick={() => flow.refine(filters)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs"
+              disabled={flow.busy}
+              onClick={() => flow.suggest("Surprise me", {})}
+            >
               <Dices />
               Surprise me
             </Button>
           </div>
         )}
-        <p className="text-muted-foreground mx-auto mt-4 max-w-xl text-center text-xs leading-relaxed">
-          Pebbly uses TMDB for titles and may use Cloudflare Workers AI to
-          interpret text. Leave out personal details. Requests aren’t saved to
-          Past picks.
+        <p className="text-muted-foreground mx-auto mt-4 max-w-md text-center text-xs leading-relaxed">
+          Prompts aren’t saved. TMDB provides titles and Cloudflare Workers AI
+          may interpret your text. Generated picks are added to Pebbly Picks
+          unless Private visit is on.
         </p>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-1">
           {flow.undo && (
@@ -298,8 +364,14 @@ function Workspace({
           </div>
         )}
         {flow.busy && (
-          <p role="status" className="py-5 text-center">
-            Finding matches…
+          <p
+            role="status"
+            className="text-muted-foreground flex items-center justify-center gap-2 py-3 text-center text-sm"
+          >
+            <Spinner className="size-4" />{" "}
+            {flow.text.trim()
+              ? "Finding titles on TMDB and checking matches…"
+              : "Checking titles against your filters…"}
           </p>
         )}
         {result?.clarify && (
@@ -373,7 +445,7 @@ function Workspace({
         </div>
       )}
       {items.length > 0 && (
-        <div aria-busy={flow.busy} className="mt-6">
+        <div aria-busy={flow.busy} className="mt-5 w-full">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <h2 className="mr-auto text-xl font-semibold" aria-live="polite">
               {flow.single
@@ -382,43 +454,30 @@ function Workspace({
                   ? "1 pick"
                   : `${items.length} picks`}
             </h2>
-            {items.length > 1 && (
-              <Button
-                variant="secondary"
-                onClick={() => flow.setSingle(!flow.single)}
-              >
-                {flow.single ? "Show all" : "Pick one for me"}
-              </Button>
-            )}
-            {!flow.single && (
-              <SavePicks key={items.map(discoveryKey).join()} items={items} />
-            )}
-          </div>
-          <div
-            className={
-              flow.single ? "mx-auto max-w-sm [&>div]:grid-cols-1" : ""
-            }
-          >
-            <Results
-              items={flow.single ? [flow.session.topPick ?? items[0]] : items}
-              feedback={flow.feedback}
-              remember={
-                personalized
-                  ? (item, action) => {
-                      remember(item, action);
-                      if (action === "hide") flow.feedback(item, "hide");
-                    }
-                  : undefined
-              }
+            <PebblyPicksLink
+              listId={result?.savedListId}
+              privateVisit={privateVisit}
             />
           </div>
+          <Results
+            items={items}
+            feedback={flow.feedback}
+            remember={
+              personalized
+                ? (item, action) => {
+                    remember(item, action);
+                    if (action === "hide") flow.feedback(item, "hide");
+                  }
+                : undefined
+            }
+          />
           <div className="mt-7 flex justify-center">
             <Button
               disabled={flow.busy}
               variant="secondary"
               onClick={flow.another}
             >
-              Another six
+              Show more picks
             </Button>
           </div>
         </div>

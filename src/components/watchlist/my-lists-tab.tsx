@@ -1,9 +1,9 @@
 import { SignInButton, useUser } from "@clerk/react";
-import { ListPlus, Plus } from "@/components/ui/hugeicons";
 import { lazy, Suspense, useMemo, useState } from "react";
 
 import { DefaultLoader } from "@/components/default-loader";
 import { Button } from "@/components/ui/button";
+import { ListPlus, Plus } from "@/components/ui/hugeicons";
 import { CustomListCard } from "@/components/watchlist/custom-list-card";
 import { useCustomLists } from "@/hooks/use-custom-lists";
 import { destructiveToast, toast } from "@/lib/notifications";
@@ -16,51 +16,10 @@ const CustomListDialog = lazy(() =>
   })),
 );
 
-interface MyListsTabProps {
-  initialUserId?: string;
-  initialSignedIn?: boolean;
-}
-
-export function MyListsTab({
-  initialUserId,
-  initialSignedIn,
-}: MyListsTabProps = {}) {
-  const { isSignedIn, isLoaded } = useUser();
-  const { lists: customLists, loading } = useCustomLists(initialUserId);
-  const { deleteListWithUndo: repoDeleteList, cloneList } = useRepository();
-  const [showCreateList, setShowCreateList] = useState(false);
-  const [editingList, setEditingList] = useState<{
-    id: string;
-    name: string;
-    color?: string;
-    description?: string;
-    visibility?: "public" | "private";
-    sortType?: "unordered" | "ordered";
-  } | null>(null);
-
-  const sortedLists = useMemo(
-    () => [...customLists].sort((a, b) => a.sortOrder - b.sortOrder),
-    [customLists],
-  );
-
-  const effectiveSignedIn = isSignedIn || !!initialSignedIn;
-
-  // Clerk's isSignedIn is false until the session resolves; wait for it if
-  // loader didn't establish a signed-in session so signed-in users don't
-  // flash the signed-out CTA on first paint.
-  if (!isLoaded && !initialSignedIn) {
-    return <DefaultLoader />;
-  }
-
-  if (loading) {
-    return <DefaultLoader />;
-  }
-
-  // Collections live on the server (they are the shareable/private objects
-  // opened at /c/$id), so signed-out visitors get a sign-in CTA instead of
-  // the creation UI, because a localStorage-only list could never be opened or
-  // shared, which read as broken.
-  if (!effectiveSignedIn) {
+export function MyListsTab() {
+  const { isLoaded, isSignedIn, user } = useUser();
+  if (!isLoaded) return <DefaultLoader />;
+  if (!isSignedIn) {
     return (
       <div className="flex min-h-[calc(100vh-400px)] flex-col items-center justify-center gap-6 py-16 text-center">
         <div className="text-muted-foreground border-border flex size-10 items-center justify-center rounded-md border">
@@ -86,6 +45,28 @@ export function MyListsTab({
     );
   }
 
+  return <AccountCollections key={user.id} />;
+}
+
+function AccountCollections() {
+  const { lists: customLists, loading } = useCustomLists();
+  const { deleteListWithUndo: repoDeleteList, cloneList } = useRepository();
+  const [showCreateList, setShowCreateList] = useState(false);
+  const [editingList, setEditingList] = useState<{
+    id: string;
+    name: string;
+    color?: string;
+    description?: string;
+    visibility?: "public" | "private";
+    sortType?: "unordered" | "ordered";
+  } | null>(null);
+
+  const sortedLists = useMemo(
+    () => [...customLists].sort((a, b) => a.sortOrder - b.sortOrder),
+    [customLists],
+  );
+
+  if (loading) return <DefaultLoader />;
   const deleteListWithUndo = (list: {
     _id: string;
     name: string;

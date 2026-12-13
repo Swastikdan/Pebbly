@@ -2,7 +2,11 @@ import * as v from "valibot";
 
 import type { Db } from "./db/client";
 import type { DiscoveryResponse } from "@/domain/discovery";
-import { discoveryFiltersSchema } from "@/domain/discovery";
+import {
+  DEFAULT_DISCOVERY_COUNT,
+  discoveryFiltersSchema,
+  MAX_DISCOVERY_COUNT,
+} from "@/domain/discovery";
 import { discoverCatalog, resolveReference } from "./discovery-catalog";
 import { interpretDiscovery } from "./discovery-interpret";
 import { getDiscoverySignals } from "./discovery-preferences";
@@ -27,6 +31,14 @@ export const discoveryRequestSchema = v.object({
   ),
   boost: genres,
   avoid: genres,
+  count: v.optional(
+    v.pipe(
+      v.number(),
+      v.integer(),
+      v.minValue(1),
+      v.maxValue(MAX_DISCOVERY_COUNT),
+    ),
+  ),
 });
 export type DiscoveryRequest = v.InferOutput<typeof discoveryRequestSchema>;
 
@@ -117,6 +129,7 @@ export async function runDiscovery(
     request.excluded ?? [],
     request.boost ?? [],
     request.avoid ?? [],
+    request.count ?? DEFAULT_DISCOVERY_COUNT,
   );
   return { filters, items, pickOne: interpretation.pickOne };
 }

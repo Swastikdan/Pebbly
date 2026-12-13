@@ -2,9 +2,24 @@ import { useState } from "react";
 
 import type { DiscoveryFilters } from "@/domain/discovery";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogPopup, DialogTrigger } from "@/components/ui/dialog";
 import { SlidersHorizontal, X } from "@/components/ui/hugeicons";
-import { GENRE_LIST } from "@/constants";
+import { Input } from "@/components/ui/input";
+import {
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@/components/ui/modal-parts";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { GENRE_LIST, IS_DEV_BUILD } from "@/constants";
+import { DISCOVERY_COUNTS, discoveryGenreId } from "@/domain/discovery";
 
 const languages = [
   "en",
@@ -37,8 +52,91 @@ const languages = [
   "id",
 ];
 const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
-const field =
-  "mt-1 block h-11 w-full rounded-lg border bg-background px-2 text-base";
+const formats = [
+  { value: "movie", label: "Movies" },
+  { value: "tv", label: "TV shows" },
+  { value: "either", label: "Both" },
+] as const;
+
+export function FormatSelect({
+  filters,
+  change,
+}: {
+  filters: DiscoveryFilters;
+  change: (next: DiscoveryFilters) => void;
+}) {
+  return (
+    <Select
+      items={formats}
+      value={filters.format}
+      onValueChange={(format) => {
+        if (format)
+          change({
+            ...filters,
+            format,
+            maxMinutes: format === "movie" ? filters.maxMinutes : undefined,
+          });
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label="Format"
+        className="border-border/60 bg-secondary/50 h-8 w-auto min-w-0 rounded-md text-xs dark:border-white/10"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup className="ph-no-capture">
+        {formats.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
+  );
+}
+
+const counts = DISCOVERY_COUNTS.map((value) => ({
+  value: String(value),
+  label: `${value} picks`,
+}));
+
+export function CountSelect({
+  count,
+  change,
+  disabled,
+}: {
+  count: number;
+  change: (next: number) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Select
+      items={counts}
+      value={String(count)}
+      disabled={disabled}
+      onValueChange={(value) => {
+        const next = Number(value);
+        if (next) change(next);
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label="Number of picks"
+        className="border-border/60 bg-secondary/50 h-8 w-auto min-w-0 rounded-md text-xs dark:border-white/10"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectPopup className="ph-no-capture">
+        {counts.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
+  );
+}
 
 export function FilterChips({
   filters: f,
@@ -80,7 +178,8 @@ export function FilterChips({
         <Button
           key={label}
           variant="secondary"
-          className="max-w-full rounded-full"
+          size="sm"
+          className="max-w-full text-xs"
           aria-label={`Remove ${label}`}
           onClick={() => change({ ...f, ...patch })}
         >
@@ -103,157 +202,240 @@ export function FilterButton({
   const [draft, setDraft] = useState(filters);
   const patch = (update: Partial<DiscoveryFilters>) =>
     setDraft((prev) => ({ ...prev, ...update }));
+  const options = [
+    { value: "any", label: "Any language" },
+    ...Array.from(
+      new Set([...languages, ...(draft.language ? [draft.language] : [])]),
+    )
+      .map((value) => ({ value, label: languageNames.of(value) ?? value }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  ];
+  const invalidYears = !!(draft.from && draft.to && draft.from > draft.to);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <Button
-        variant="ghost"
-        onClick={() => {
-          setDraft(filters);
-          setOpen(true);
-        }}
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setDraft(filters);
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger
+        render={
+          <Button size="sm" variant="ghost" className="gap-1.5 px-2 text-xs" />
+        }
       >
-        <SlidersHorizontal />
+        <SlidersHorizontal aria-hidden="true" />
         Filters
-      </Button>
+      </DialogTrigger>
       <DialogPopup
         bottomStickOnMobile
-        className="ph-no-capture gap-4 overflow-y-auto p-5"
+        className="ph-no-capture max-h-[min(90dvh,42rem)] gap-0 overflow-hidden p-0"
       >
-        <DialogTitle>Find something to watch</DialogTitle>
+        <ModalHeader icon={SlidersHorizontal} title="Filters" />
         <form
-          className="grid gap-4 text-sm"
+          className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            // React events from the dialog portal also reach the composer.
             event.stopPropagation();
+            if (invalidYears) return;
             setOpen(false);
             apply(draft);
           }}
         >
-          <label>
-            Original language
-            <select
-              className={field}
-              value={draft.language ?? ""}
-              onChange={(e) => patch({ language: e.target.value || undefined })}
-            >
-              <option value="">Any language</option>
-              {Array.from(
-                new Set([
-                  ...languages,
-                  ...(draft.language ? [draft.language] : []),
-                ]),
-              ).map((code) => (
-                <option key={code} value={code}>
-                  {languageNames.of(code)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            {(["from", "to"] as const).map((key) => (
-              <label key={key}>
-                {key === "from" ? "Earliest year" : "Latest year"}
-                <input
-                  className={field}
-                  type="number"
-                  min={1800}
-                  max={2100}
-                  placeholder="Any"
-                  value={draft[key] ?? ""}
-                  onChange={(e) =>
+          <ModalBody className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3">
+              <div
+                className={
+                  draft.format === "movie"
+                    ? "grid min-w-0 gap-1.5"
+                    : "col-span-2 grid min-w-0 gap-1.5"
+                }
+              >
+                <span className="font-medium">Language</span>
+                <Select
+                  items={options}
+                  value={draft.language ?? "any"}
+                  onValueChange={(value) =>
                     patch({
-                      [key]: e.target.value
-                        ? Number(e.target.value)
-                        : undefined,
+                      language: value && value !== "any" ? value : undefined,
                     })
                   }
-                />
-              </label>
-            ))}
-          </div>
-          {draft.format === "movie" && (
-            <label>
-              Maximum runtime in minutes
-              <input
-                type="number"
-                min={1}
-                max={600}
-                placeholder="Any length"
-                className={field}
-                value={draft.maxMinutes ?? ""}
-                onChange={(e) =>
-                  patch({
-                    maxMinutes: e.target.value
-                      ? Number(e.target.value)
-                      : undefined,
-                  })
-                }
-              />
-            </label>
-          )}
-          <fieldset>
-            <legend className="font-medium">Genres</legend>
-            <p className="text-muted-foreground mt-1 mb-2">
-              Tap once to include, twice to exclude, again to clear.
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {GENRE_LIST.filter(
-                (g) =>
-                  draft.format !== "movie" || g.id < 10759 || g.id === 10770,
-              ).map(({ name }) => {
-                const included = draft.genres.includes(name),
-                  excluded = draft.excludeGenres.includes(name);
-                return (
-                  <Button
-                    key={name}
-                    className="rounded-full"
-                    variant={
-                      included
-                        ? "default"
-                        : excluded
-                          ? "destructive"
-                          : "outline"
-                    }
-                    disabled={
-                      (!included && !excluded && draft.genres.length >= 10) ||
-                      (included && draft.excludeGenres.length >= 10)
-                    }
-                    onClick={() =>
+                >
+                  <SelectTrigger
+                    aria-label="Original language"
+                    className="min-w-0 rounded-md"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectPopup
+                    className="ph-no-capture max-h-64"
+                    alignItemWithTrigger={false}
+                  >
+                    {options.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              </div>
+              {draft.format === "movie" && (
+                <label
+                  htmlFor="discover-runtime"
+                  className="grid min-w-0 gap-1.5 font-medium"
+                >
+                  Max minutes
+                  <Input
+                    id="discover-runtime"
+                    type="number"
+                    min={1}
+                    max={600}
+                    placeholder="Any length"
+                    value={draft.maxMinutes ?? ""}
+                    onChange={(e) =>
                       patch({
-                        genres: included
-                          ? draft.genres.filter((t) => t !== name)
-                          : excluded
-                            ? draft.genres
-                            : [...draft.genres, name],
-                        excludeGenres: excluded
-                          ? draft.excludeGenres.filter((t) => t !== name)
-                          : included
-                            ? [...draft.excludeGenres, name]
-                            : draft.excludeGenres,
+                        maxMinutes: e.target.value
+                          ? Number(e.target.value)
+                          : undefined,
                       })
                     }
+                  />
+                </label>
+              )}
+              {(["from", "to"] as const).map((key) => (
+                <label
+                  key={key}
+                  htmlFor={`discover-${key}`}
+                  className="grid min-w-0 gap-1.5 font-medium"
+                >
+                  {key === "from" ? "From year" : "To year"}
+                  <Input
+                    id={`discover-${key}`}
+                    type="number"
+                    min={1800}
+                    max={2100}
+                    placeholder="Any year"
+                    value={draft[key] ?? ""}
+                    onChange={(e) =>
+                      patch({
+                        [key]: e.target.value
+                          ? Number(e.target.value)
+                          : undefined,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            {invalidYears && (
+              <p role="alert" className="text-destructive-foreground text-xs">
+                The end year must be at least the start year.
+              </p>
+            )}
+            <Tabs defaultValue="genres" className="gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-medium">Genres</h3>
+                <TabsList size="sm" aria-label="Genre filters">
+                  <TabsTab value="genres" className="text-xs">
+                    Include
+                    {draft.genres.length ? ` (${draft.genres.length})` : ""}
+                  </TabsTab>
+                  <TabsTab value="excludeGenres" className="text-xs">
+                    Exclude
+                    {draft.excludeGenres.length
+                      ? ` (${draft.excludeGenres.length})`
+                      : ""}
+                  </TabsTab>
+                </TabsList>
+              </div>
+              {(["genres", "excludeGenres"] as const).map((key) => {
+                const other = key === "genres" ? "excludeGenres" : "genres";
+                return (
+                  <TabsPanel
+                    key={key}
+                    value={key}
+                    className="flex flex-wrap gap-1.5"
                   >
-                    {excluded ? "No " : included ? "✓ " : ""}
-                    {name}
-                  </Button>
+                    {GENRE_LIST.filter(
+                      (g) =>
+                        draft.format === "either" ||
+                        discoveryGenreId(g.id, draft.format) !== undefined ||
+                        draft[key].includes(g.name),
+                    ).map(({ name }) => {
+                      const selected = draft[key].includes(name);
+                      return (
+                        <Button
+                          key={name}
+                          size="sm"
+                          className="text-xs"
+                          aria-pressed={selected}
+                          variant={selected ? "default" : "outline"}
+                          disabled={!selected && draft[key].length >= 10}
+                          onClick={() =>
+                            patch({
+                              [key]: selected
+                                ? draft[key].filter((t) => t !== name)
+                                : [...draft[key], name],
+                              [other]: draft[other].filter((t) => t !== name),
+                            })
+                          }
+                        >
+                          {name}
+                        </Button>
+                      );
+                    })}
+                  </TabsPanel>
                 );
               })}
-            </div>
-          </fieldset>
-          {draft.genres.length > 1 && (
-            <label>
-              <input
-                type="checkbox"
-                checked={draft.allGenres}
-                onChange={(e) => patch({ allGenres: e.target.checked })}
-              />{" "}
-              Match every selected genre
-            </label>
-          )}
-          <Button className="sticky bottom-0 h-11" type="submit">
-            Find matches
-          </Button>
+            </Tabs>
+            {draft.genres.length > 1 && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="accent-primary size-4"
+                  checked={draft.allGenres}
+                  onChange={(e) => patch({ allGenres: e.target.checked })}
+                />
+                Match every included genre
+              </label>
+            )}
+          </ModalBody>
+          <ModalFooter
+            className={
+              IS_DEV_BUILD
+                ? "max-sm:pr-20"
+                : "max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            }
+          >
+            <Button
+              variant="ghost"
+              className="mr-auto"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  from: undefined,
+                  to: undefined,
+                  maxMinutes: undefined,
+                  language: undefined,
+                  genres: [],
+                  excludeGenres: [],
+                  allGenres: false,
+                })
+              }
+            >
+              Reset
+            </Button>
+            <Button
+              className="hidden sm:inline-flex"
+              variant="outline"
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button disabled={invalidYears} type="submit">
+              Apply filters
+            </Button>
+          </ModalFooter>
         </form>
       </DialogPopup>
     </Dialog>
