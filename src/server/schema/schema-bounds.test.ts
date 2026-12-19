@@ -2,10 +2,27 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
 import { setUserRolesArgsSchema } from "./admin";
+import { fluxWatchlistItemSchema } from "./flux";
 import { toggleListItemArgsSchema } from "./lists";
 import { generateRecommendationsArgsSchema } from "./recommendations";
 
 describe("input bounds", () => {
+  it("distinguishes leaving a Flux reaction unchanged from setting or clearing it", () => {
+    const item = { tmdbId: 42, mediaType: "movie", inWatchlist: true };
+    expect(v.parse(fluxWatchlistItemSchema, item)).not.toHaveProperty(
+      "reaction",
+    );
+    for (const reaction of ["liked", "loved", "mixed", "not-for-me", null]) {
+      expect(
+        v.parse(fluxWatchlistItemSchema, { ...item, reaction }).reaction,
+      ).toBe(reaction);
+    }
+    expect(
+      v.safeParse(fluxWatchlistItemSchema, { ...item, reaction: "invalid" })
+        .success,
+    ).toBe(false);
+  });
+
   it("rejects an over-long genrePreference (it is interpolated into the LLM prompt)", () => {
     const ok = v.safeParse(generateRecommendationsArgsSchema, {
       genrePreference: "Action, Drama",
