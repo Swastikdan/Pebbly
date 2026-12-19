@@ -1,6 +1,6 @@
 # Pebbly
 
-Pebbly is a full-stack movie and TV show discovery app built with TanStack Start, Cloudflare Workers, D1 (SQLite), Drizzle ORM, Valibot, Clerk, Cloudflare Workers AI, and TMDB metadata. It has media browsing, persistent watchlists, per-episode progress tracking, ranked custom collections, and AI recommendations based on what you watch.
+Pebbly is a full-stack movie and TV show discovery app built with TanStack Start, Cloudflare Workers, D1 (SQLite), Drizzle ORM, Valibot, Clerk, Cloudflare Workers AI, and TMDB metadata. It has media browsing, persistent watchlists, per-episode progress tracking, ranked custom collections, and conversational discovery with optional personalization.
 ---
 
 [![Deploy Preview](https://github.com/Swastikdan/Pebbly/actions/workflows/preview.yml/badge.svg)](https://github.com/Swastikdan/Pebbly/actions/workflows/preview.yml)
@@ -33,13 +33,12 @@ In-depth architecture docs live in the [`docs/`](./docs/) folder:
 - Custom collections with public share pages (`/c/<id>`): choose an accent color, add or remove titles from the collection picker, and optionally rank titles with drag-to-reorder controls. Owners can edit, clone, and bulk-manage titles; visitors only see public collections. Watchlists and collections sync across devices via Cloudflare D1.
 - Light/dark/system themes resolved before first paint (no flash of the wrong palette).
 
-### AI recommendations
+### Discover
 
-- Recommendations from Cloudflare Workers AI (`@cf/meta/llama-3.1-8b-instruct-fast`) based on your watchlist and interactions. Local development can optionally fall back to Gemini.
-- A "Picks For You" homepage row that refreshes twice daily and excludes titles already on your watchlist.
-- Feedback loop: liking a recommendation adds it to your **Pebbly Picks** list; disliking one excludes it from future runs.
-- Filter generation by watchlist, custom list, genre preferences, or era presets (Classics, 80s, 90s, 2000s, 2010s, 2020s).
-- AI-suggested titles are verified against the TMDB API before display, and verified matches are cached.
+- Ask for a film or show by mood, genre, language, year, runtime or a reference title. Refine results without a watchlist.
+- Find similar titles from media details, a watchlist or a collection. Discover checks catalog facts with TMDB and explains each match.
+- Temporary feedback stays in the current visit. Save a title to the watchlist, save a set to Past picks or explicitly remember preferences. Manage personalization and export data in Privacy center.
+- Discover uses the existing `ai-recommendations` permission. Apply D1 migrations through `0018_discovery_preferences.sql` before release. The built-in parser works without AI. Set the Worker variable `DISCOVER_AI_ENABLED=true` only after reviewing the provider's retention and logging settings. This allows Workers AI to interpret additional wording.
 
 ---
 
@@ -52,7 +51,7 @@ In-depth architecture docs live in the [`docs/`](./docs/) folder:
 | **Database**         | [Cloudflare D1](https://developers.cloudflare.com/d1/) (SQLite) via [Drizzle ORM](https://orm.drizzle.team/)      |
 | **Validation**       | [Valibot](https://valibot.dev/) (Lightweight, modular schema validation)                                          |
 | **Authentication**   | [Clerk](https://clerk.com/) (`@clerk/react` + `@clerk/backend` JWT verification)                                  |
-| **AI Engine**        | Cloudflare Workers AI binding (`@cf/meta/llama-3.1-8b-instruct-fast`, JSON mode; optional local Gemini fallback)  |
+| **AI Engine**        | Cloudflare Workers AI binding (`@cf/meta/llama-3.1-8b-instruct-fast`, JSON mode)                                  |
 | **Styling**          | Tailwind CSS 4, [coss ui](https://coss.com/ui) components on Base UI (`@base-ui/react`), light/dark/system themes |
 | **Data Fetching**    | TanStack Query (React Query)                                                                                      |
 | **State Management** | Zustand                                                                                                           |
@@ -74,7 +73,7 @@ In-depth architecture docs live in the [`docs/`](./docs/) folder:
 │   │   ├── schema/                  # Valibot schemas & typed API result contracts
 │   │   ├── auth.server.ts           # Clerk server-side JWT verification & user resolution
 │   │   ├── prompts.ts               # Context-aware prompt builders for AI recommendations
-│   │   ├── ai.ts                    # Workers AI client with local Gemini fallback
+│   │   ├── ai.ts                    # Workers AI client
 │   │   └── rbac.ts                  # Role-based access control & feature flags
 │   ├── lib/                         # Core utilities, query keys, TMDB queries
 │   │   ├── data/                    # Optimistic journal, op builders, watchlist queries
@@ -82,7 +81,7 @@ In-depth architecture docs live in the [`docs/`](./docs/) folder:
 │   │   └── query/                   # TanStack Query client, provider, key factory
 │   ├── components/                  # UI components (coss ui on Base UI) & domain widgets
 │   │   ├── ui/                      # Base UI-based primitives + theming
-│   │   ├── homepage-recommendations.tsx # Homepage "Picks For You" row with interaction buttons
+│   │   ├── discovery/                  # Discover screens, session and home rail
 │   │   ├── external-player-link.tsx # Play link that opens the external player
 │   │   └── media-card.tsx           # Reusable media grid/carousel card
 │   ├── stores/                      # Zustand guest/local stores (watchlist, lists, progress, daily pick)

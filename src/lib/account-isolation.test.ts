@@ -56,6 +56,9 @@ describe("Account data isolation & cache partitioning", () => {
       { id: "rec-1" },
     ]);
 
+    queryClient.setQueryData(queryKeys.recommendations.preferences("user_A"), {
+      enabled: true,
+    });
     // Populate public cache
     queryClient.setQueryData(queryKeys.tmdb.movieDetails(42), {
       title: "Inception",
@@ -72,6 +75,9 @@ describe("Account data isolation & cache partitioning", () => {
     // Perform sign-out / account transition purge
     purgePrivateQueries(queryClient);
 
+    expect(
+      queryClient.getQueryData(queryKeys.recommendations.preferences("user_A")),
+    ).toBeUndefined();
     // Verify private queries are wiped
     expect(
       queryClient.getQueryData(queryKeys.watchlist.list(undefined, "user_A")),

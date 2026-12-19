@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseHeader } from "@tanstack/react-start/server";
 import { and, eq } from "drizzle-orm";
 
 import type { ApiResult } from "../schema/common";
@@ -19,6 +20,7 @@ import {
   watchlistSnapshots,
   watchSessions,
 } from "../db/schema";
+import { readDiscoveryPreferences } from "../discovery-preferences";
 import { fail, ok } from "../schema/common";
 import {
   cancelAccountDeletionArgsSchema,
@@ -61,6 +63,7 @@ export const exportAccountData = createServerFn({ method: "POST" })
           | { format: "csv"; generatedAt: number; csv: string }
         >
       > => {
+        setResponseHeader("Cache-Control", "private, no-store");
         const [
           profile,
           watchlist,
@@ -76,6 +79,7 @@ export const exportAccountData = createServerFn({ method: "POST" })
           notifications,
           sessions,
           jobs,
+          discoveryPreferences,
         ] = await Promise.all([
           db.select().from(users).where(eq(users.id, user.id)).limit(1),
           db.select().from(watchItems).where(eq(watchItems.userId, user.id)),
@@ -121,6 +125,7 @@ export const exportAccountData = createServerFn({ method: "POST" })
             .select()
             .from(aiGenerationJobs)
             .where(eq(aiGenerationJobs.userId, user.id)),
+          data.format === "json" ? readDiscoveryPreferences(db, user.id) : null,
         ]);
         const payload = {
           profile: profile[0] ?? null,
@@ -137,6 +142,7 @@ export const exportAccountData = createServerFn({ method: "POST" })
           notifications,
           viewingSessions: sessions,
           generationJobs: jobs,
+          discoveryPreferences,
         };
         const generatedAt = Date.now();
         if (data.format === "csv") {

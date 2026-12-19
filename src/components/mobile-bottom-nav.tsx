@@ -197,7 +197,7 @@ const MobileBottomNav = () => {
               Explore & Navigation
             </BottomSheetTitle>
             <BottomSheetDescription className="text-muted-foreground text-xs">
-              Browse movies, TV shows, AI tools, and site pages
+              Browse movies, TV shows, and site pages
             </BottomSheetDescription>
           </BottomSheetHeader>
 
@@ -230,13 +230,12 @@ const MobileBottomNav = () => {
                   {hasAiRecommendations && (
                     <NavCard
                       item={{
-                        name: "AI Recommendations",
+                        name: "Discover",
                         url: "/recommendations",
-                        subtext: "Personalized picks powered by AI",
+                        subtext: "Find a movie or show for your mood",
                         icon: <Sparkles className="size-5" />,
                       }}
                       isActive={location.pathname === "/recommendations"}
-                      badge="AI"
                       search={{ activeId: undefined }}
                     />
                   )}

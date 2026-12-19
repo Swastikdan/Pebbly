@@ -2,6 +2,7 @@ import { useUser } from "@clerk/react";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 
+import { DiscoverPreferences } from "@/components/discovery/preferences";
 import { GoBack } from "@/components/go-back";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,10 +126,16 @@ function PrivacyPage() {
       </header>
 
       <section className="border-border rounded-lg border p-5">
+        <h2 className="text-lg font-semibold">Discover</h2>
+        <DiscoverPreferences />
+      </section>
+
+      <section className="border-border rounded-lg border p-5">
         <h2 className="text-lg font-semibold">Download your data</h2>
         <p className="text-muted-foreground mt-1 text-sm">
           Export your profile, watchlist, collections, viewing activity,
-          recommendations, and account settings.
+          recommendations, saved picks, Discover preferences, and remembered
+          choices in JSON.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button

@@ -156,7 +156,20 @@ Server functions are:
   flag toggle bumps every user) so clients pick the change up on their next
   version poll.
 
-### 3.5 AI recommendation engine
+### 3.5 Discover
+
+The route and homepage rail call `src/server/fns/discovery.ts`. The server validates
+conditions, interprets the latest request, resolves ambiguous references, reads
+permitted signals and ranks verified TMDB titles. Presets and filter edits skip
+language interpretation. Only the explicit save action creates a history row.
+The optional Workers AI vocabulary expansion is disabled by default.
+
+`discovery_preferences` stores consent and explicit choices per user. Its
+revision protects against stale writes. Private requests skip personalization,
+including prior recommendations. One-time completion checks read only completed
+IDs. The privacy export includes preferences and saved sets.
+
+The earlier generation functions remain for compatibility with the original engine.
 
 - `src/server/prompts.ts`, pure, dependency-free prompt builders
   (`buildWatchlistPrompt`, `buildGenrePrompt`, `buildCustomListPrompt`,
@@ -171,11 +184,6 @@ Server functions are:
   gathering, exclusions, candidate catalog, prompt construction, AI call,
   failure release, deduplication, and persistence. The public server functions
   remain thin authenticated adapters.
-- Client side, TMDB verification of AI-suggested titles is hook-based:
-  `src/hooks/use-tmdb-verification.ts` (direct fetch by id + title-search
-  fallback with normalized matching) and
-  `src/hooks/use-resolved-recommendation.ts` (the resolution machine used by
-  recommendation cards).
 
 ### 3.7 Client state & mutations
 

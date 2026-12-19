@@ -311,7 +311,7 @@ export function TasteProfileDialog({
         />
       )}
 
-      <DialogPopup className="flex h-[min(540px,90vh)] w-full max-w-2xl flex-col gap-0 overflow-hidden p-0">
+      <DialogPopup className="ph-no-capture flex h-[min(540px,90vh)] w-full max-w-2xl flex-col gap-0 overflow-hidden p-0">
         <ModalHeader
           icon={Sparkles}
           title="AI Taste Profile"

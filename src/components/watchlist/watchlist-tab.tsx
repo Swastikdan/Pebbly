@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { ProgressStatus } from "@/domain/watchlist";
 import type { WatchlistItem } from "@/stores/watchlist-store";
 import { openGuestMigrationModal } from "@/components/auth/guest-migration-dialog";
+import { FindSimilar } from "@/components/discovery/find-similar";
 import { Button } from "@/components/ui/button";
 import { ArrowRightLeft } from "@/components/ui/hugeicons";
 import { Download, Upload } from "@/components/ui/icons";
@@ -27,9 +28,9 @@ export function WatchlistTab() {
   const localEpisodes = useLocalProgressStore((s) => s.watchedEpisodes);
   const localLists = useLocalListsStore((s) => s.lists);
   const hasGuestData =
-    localMedia.length > 0 ||
-    Object.values(localEpisodes).some(Boolean) ||
-    localLists.length > 0;
+    (localMedia?.length ?? 0) > 0 ||
+    Object.values(localEpisodes ?? {}).some(Boolean) ||
+    (localLists?.length ?? 0) > 0;
 
   const importInputId = useId();
   const { watchlist: watchlistData } = useWatchlist({ enabled: !isSignedIn });
@@ -92,6 +93,7 @@ export function WatchlistTab() {
   }, [filterKey]);
 
   const pageState = useWatchlistPage({
+    localFilters: filters,
     searchQuery: debouncedSearchQuery,
     activeFilter,
     reactionFilter,
@@ -168,7 +170,7 @@ export function WatchlistTab() {
         </div>
       )}
 
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold tracking-tight sm:text-xl">
             Watchlist
@@ -178,6 +180,18 @@ export function WatchlistTab() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {!watchlistLoading && displayItems.length > 0 && (
+            <FindSimilar
+              getTitles={() =>
+                displayItems.map((item) => ({
+                  mediaType: item.type,
+                  tmdbId: Number(item.external_id),
+                  title: item.title,
+                  year: Number(item.release_date?.slice(0, 4)) || undefined,
+                }))
+              }
+            />
+          )}
           {isSignedIn && <WatchlistActivityPanel />}
           {(watchlistLoading || libraryCount > 0) && (
             <Button
@@ -248,7 +262,10 @@ export function WatchlistTab() {
         </div>
       )}
 
-      {(watchlistLoading || totalCount > 0) && (
+      {(watchlistLoading ||
+        libraryCount > 0 ||
+        filters.activeSecondaryCount > 0 ||
+        displayCounts.dropped > 0) && (
         <WatchlistFilters
           filters={filters}
           counts={displayCounts}
@@ -261,7 +278,12 @@ export function WatchlistTab() {
       <WatchlistGrid
         items={displayItems}
         loading={watchlistLoading}
-        errorMessage={error ? error.message : null}
+        errorMessage={
+          error?.message ??
+          (isSignedIn && pageState.error
+            ? "Couldn’t load your watchlist. Try again."
+            : null)
+        }
         totalWatchlistCount={libraryCount}
         hasActiveFilters={
           activeFilter !== "all" ||

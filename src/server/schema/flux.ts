@@ -1,6 +1,10 @@
 import * as v from "valibot";
 
-import { mediaTypeSchema, progressStatusSchema } from "./common";
+import {
+  mediaTypeSchema,
+  progressStatusSchema,
+  reactionSchema,
+} from "./common";
 import { createCustomListArgsSchema } from "./lists";
 
 export const fluxDeviceCodeStartSchema = v.object({
@@ -24,6 +28,7 @@ export const fluxWatchlistItemSchema = v.object({
   mediaType: mediaTypeSchema,
   inWatchlist: v.boolean(),
   progressStatus: v.optional(progressStatusSchema),
+  reaction: v.optional(v.nullable(reactionSchema)),
   ...metadataFields,
 });
 export type FluxWatchlistItem = v.InferOutput<typeof fluxWatchlistItemSchema>;

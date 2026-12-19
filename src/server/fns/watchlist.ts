@@ -618,7 +618,6 @@ export const setWatchlistMembership = createServerFn({ method: "POST" })
           await captureServerEvent(claims.sub, "watchlist_membership_changed", {
             action: "removed",
             media_type: data.mediaType,
-            tmdb_id: data.tmdbId,
           });
           return ok(plan.delete ? null : plan.nextRow);
         }
@@ -644,7 +643,6 @@ export const setWatchlistMembership = createServerFn({ method: "POST" })
         await captureServerEvent(claims.sub, "watchlist_membership_changed", {
           action: "added",
           media_type: data.mediaType,
-          tmdb_id: data.tmdbId,
         });
         return ok(row ?? null);
       },

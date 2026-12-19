@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 import type { MediaType } from "@/domain/media";
+import type { DiscoveryChoice } from "@/server/schema/discovery-preferences";
 import type {
   InputStats,
   Recommendation,
@@ -679,3 +680,18 @@ export const aiGenerationJobs = sqliteTable(
     index("gen_jobs_status_idx").on(t.status),
   ],
 );
+
+// A single versioned document lets consent and its dependent choices change
+// atomically on D1, including a reset racing a write from another tab.
+export const discoveryPreferences = sqliteTable("discovery_preferences", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  library: integer("library", { mode: "boolean" }).notNull().default(false),
+  revision: integer("revision").notNull().default(0),
+  choices: text("choices", { mode: "json" })
+    .$type<DiscoveryChoice[]>()
+    .notNull()
+    .default([]),
+});

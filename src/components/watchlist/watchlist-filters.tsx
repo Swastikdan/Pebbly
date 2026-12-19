@@ -1,5 +1,3 @@
-import { Search, SlidersHorizontal, X } from "@/components/ui/hugeicons";
-
 import type {
   WatchlistCounts,
   WatchlistFilter,
@@ -9,6 +7,7 @@ import type {
   WatchlistSort,
 } from "@/hooks/use-filtered-watchlist";
 import { Button } from "@/components/ui/button";
+import { Search, SlidersHorizontal, X } from "@/components/ui/hugeicons";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -215,9 +214,9 @@ export function WatchlistFilters({
             disabled={disabled}
             items={MEDIA_TYPE_FILTER_ITEMS}
             value={mediaFilter}
-            onValueChange={(value) =>
-              setMediaFilter(value as WatchlistMediaFilter)
-            }
+            onValueChange={(value) => {
+              if (value) setMediaFilter(value as WatchlistMediaFilter);
+            }}
           >
             <SelectTrigger
               size="sm"
@@ -240,9 +239,9 @@ export function WatchlistFilters({
             disabled={disabled}
             items={REACTION_FILTER_ITEMS}
             value={reactionFilter}
-            onValueChange={(value) =>
-              setReactionFilter(value as WatchlistReactionFilter)
-            }
+            onValueChange={(value) => {
+              if (value) setReactionFilter(value as WatchlistReactionFilter);
+            }}
           >
             <SelectTrigger
               size="sm"
@@ -265,7 +264,9 @@ export function WatchlistFilters({
             disabled={disabled}
             items={SORT_ITEMS}
             value={sortBy}
-            onValueChange={(value) => setSortBy(value as WatchlistSort)}
+            onValueChange={(value) => {
+              if (value) setSortBy(value as WatchlistSort);
+            }}
           >
             <SelectTrigger
               size="sm"

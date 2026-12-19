@@ -57,7 +57,7 @@ const DesktopNavButtons = () => {
       ) : hasAiRecommendations ? (
         <DesktopNavButton
           href="/recommendations"
-          label="AI Recommendations"
+          label="Discover"
           className="hidden sm:flex"
           icon={<SparklesFilledIcon className="size-5" />}
         />

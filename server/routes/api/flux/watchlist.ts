@@ -101,6 +101,7 @@ export default eventHandler(async (event) => {
         inWatchlist: true,
         progressStatus:
           item.progressStatus ?? before?.progressStatus ?? "watch-later",
+        ...(item.reaction !== undefined ? { reaction: item.reaction } : {}),
         title: item.title,
         image: item.image,
         rating: item.rating,
