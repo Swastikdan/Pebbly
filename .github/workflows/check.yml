@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   android:
+    permissions:
+      contents: write
     if: >-
       github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'web-only:')
     concurrency:
@@ -46,12 +48,34 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs Pebbly-Flux-arm64.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging Pebbly-Flux-arm64.apk | grep "^package: name='app.flux.local.pebbly' "
           sha256sum Pebbly-Flux-arm64.apk | tee Pebbly-Flux-arm64.apk.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Pebbly-Flux-arm64-${{ github.run_number }}
-          path: Pebbly-Flux-arm64.apk*
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publish verified test build to the private repository
+        if: github.ref == 'refs/heads/pebbly-integration' && github.event_name == 'push' && github.event.repository.private
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="pebbly-flux-android-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          sha256sum --check Pebbly-Flux-arm64.apk.sha256
+          for attempt in 1 2 3; do
+            if gh release create "$tag" Pebbly-Flux-arm64.apk Pebbly-Flux-arm64.apk.sha256 \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Pebbly + Flux Android test build ${GITHUB_RUN_NUMBER}" \
+              --notes "Test-signed ARM64 APK for the isolated Pebbly integration Worker. Installs alongside Flux. Test builds may require removing an earlier test build first."; then
+              break
+            fi
+            sleep 10
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish,isPrerelease \
+              | jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha and .isPrerelease'; then
+              gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber Pebbly-Flux-arm64.apk Pebbly-Flux-arm64.apk.sha256 && break
+            fi
+          done
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets,isPrerelease \
+            | jq -e '.isPrerelease and ([.assets[] | select(.name == "Pebbly-Flux-arm64.apk" and .state == "uploaded" and .size > 0)] | length == 1)'
+
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/verified" --pattern 'Pebbly-Flux-arm64.apk*'
+          cmp Pebbly-Flux-arm64.apk "$RUNNER_TEMP/verified/Pebbly-Flux-arm64.apk"
+          cd "$RUNNER_TEMP/verified"
+          sha256sum --check Pebbly-Flux-arm64.apk.sha256
 
   web:
     concurrency:
