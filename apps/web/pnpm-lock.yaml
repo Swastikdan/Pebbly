@@ -241,6 +241,9 @@ importers:
       h3-rules:
         specifier: 0.1.0
         version: 0.1.0(h3@2.0.1-rc.26(crossws@0.4.17(srvx@1.0.8)))(ocache@0.3.2)
+      jose:
+        specifier: 6.2.10
+        version: 6.2.10
       motion:
         specifier: ^14.0.0
         version: 14.0.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)

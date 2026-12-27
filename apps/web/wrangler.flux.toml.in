@@ -26,6 +26,7 @@ migrations_dir = "drizzle"
 [vars]
 APP_ENV = "preview"
 JEV_RERANK = "false"
+FLUX_CLERK_ISSUER = "__ISSUER__"
 FLUX_REVISION = "__REVISION__"
 
 [observability.logs]

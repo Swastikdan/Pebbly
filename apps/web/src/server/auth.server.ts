@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { users } from "./db/schema";
 import { getEnv, getEnvVar } from "./env";
+import { verifyFluxSession } from "./flux-session.server";
 import { pickCanonicalMatch } from "./helpers/user-merge";
 
 /** Canonical `users` row shape (used before `findUserByClaims` is defined). */
@@ -51,6 +52,14 @@ export async function getSessionClaims(): Promise<ClerkSessionClaims | null> {
   if (token.split(".").length !== 3) return null;
 
   const secretKey = getEnvVar("CLERK_SECRET_KEY");
+  const integrationIssuer = getEnvVar("FLUX_CLERK_ISSUER");
+  if (integrationIssuer) {
+    try {
+      return (await verifyFluxSession(token, integrationIssuer)) as ClerkSessionClaims | null;
+    } catch {
+      return null;
+    }
+  }
   if (!secretKey) return null;
 
   const issuer = getEnvVar("CLERK_ISSUER_URL");
