@@ -1,0 +1,11 @@
+{
+  "status": "/api/server/status",
+  "auth": "/api/auth",
+  "login": "/login",
+  "pair": "/pair",
+  "home": "/api/home",
+  "items": "/api/items",
+  "play": "/api/play",
+  "progress": "/api/progress",
+  "download": "/api/download"
+}

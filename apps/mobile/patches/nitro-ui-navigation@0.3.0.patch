@@ -1,0 +1,184 @@
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+--- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
+@@ -1,10 +1,13 @@
+ package com.margelo.nitro.navigation
+
++import android.animation.ValueAnimator
+ import android.view.View
++import android.view.animation.PathInterpolator
+ import android.widget.ImageView
+ import androidx.activity.BackEventCompat
+ import androidx.activity.OnBackPressedCallback
+ import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
++import androidx.core.animation.doOnEnd
+ import androidx.fragment.app.FragmentActivity
+ import androidx.fragment.app.FragmentContainerView
+ import androidx.fragment.app.FragmentManager
+@@ -35,6 +38,7 @@ private constructor(
+   private var displayedScreen: HybridNavigationScreen? = null
+   private val listeners = mutableSetOf<Callback<(Double) -> Unit>>()
+   private var backGesture: BackGesture? = null
++  private var popTransition: PopTransition? = null
+   private val onToolbarBack = View.OnClickListener { popTopScreen() }
+
+   // Back pops down to this many screens. A split in one column has its sidebar under this stack, so there Back pops them all.
+@@ -74,9 +78,27 @@ private constructor(
+     var phase: BackGesturePhase = BackGesturePhase.TRACKING,
+   )
+
++  private class PopTransition(
++    val screen: HybridNavigationScreen,
++    val view: View,
++    val originalZ: Float,
++    val animator: ValueAnimator,
++  ) {
++    var cancelled = false
++    fun cancel() {
++      if (cancelled) return
++      cancelled = true
++      animator.cancel()
++      view.translationX = 0f
++      view.translationZ = originalZ
++      view.isEnabled = true
++    }
++  }
++
+   private val back =
+     object : OnBackPressedCallback(false) {
+       override fun handleOnBackStarted(backEvent: BackEventCompat) {
++        clearPopTransition()
+         finishCommittingBackGesture()
+         clearBackGesture()
+         val outgoing = screens.lastOrNull() ?: return
+@@ -159,6 +181,11 @@ private constructor(
+     return outgoing === screens.lastOrNull() && incoming === screens.getOrNull(screens.lastIndex - 1)
+   }
+
++  private fun clearPopTransition() {
++    popTransition?.cancel()
++    popTransition = null
++  }
++
+   private fun clearBackGesture() {
+     val gesture = backGesture
+     backGesture = null
+@@ -269,6 +296,7 @@ private constructor(
+   }
+
+   override fun onActivityDetached() {
++    clearPopTransition()
+     clearBackGesture()
+     boundLifecycle?.removeObserver(lifecycle)
+     boundLifecycle = null
+@@ -281,6 +309,7 @@ private constructor(
+
+   override fun removeFromParent() {
+     val parent = parentController ?: return
++    clearPopTransition()
+     clearBackGesture()
+     val manager = if (parent.fragment.isAdded) parent.fragment.childFragmentManager else null
+     check(manager?.isStateSaved != true) { "Detach navigation while the Activity is active." }
+@@ -424,6 +453,7 @@ private constructor(
+   }
+
+   private fun updateScreens(animated: Boolean = true) {
++    clearPopTransition()
+     val gesture = backGesture
+     if (gesture != null && !gesture.matchesStack()) {
+       if (gesture.phase == BackGesturePhase.TRACKING) {
+@@ -453,10 +483,29 @@ private constructor(
+       } else {
+         null
+       }
+-    if (animated && content.isAttachedToWindow)
+-      transaction.setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
++    val isPop = previous != null && previous.fragment !in expected && next != null
++    val outgoingPopView =
++      if (isPop && animated && content.isAttachedToWindow && previous !== next && sharedTransition == null) {
++        previous?.fragment?.view?.takeIf { it.parent === content && content.width > 0 }
++      } else {
++        null
++      }
++    if (animated && content.isAttachedToWindow && previous != null && next != null && previous !== next && !isPop) {
++      val slideIn = content.context.resources.getIdentifier(
++        "slide_in_right", "anim", content.context.packageName,
++      )
++      val hold = content.context.resources.getIdentifier(
++        "hold", "anim", content.context.packageName,
++      )
++      transaction.setCustomAnimations(
++        if (slideIn != 0) slideIn else android.R.anim.fade_in,
++        if (hold != 0) hold else android.R.anim.fade_out,
++      )
++    }
+     for (fragment in manager.fragments) {
+-      if (fragment.id == content.id && fragment !in expected) transaction.remove(fragment)
++      if (fragment.id == content.id && fragment !in expected && !(outgoingPopView != null && fragment === previous?.fragment)) {
++        transaction.remove(fragment)
++      }
+     }
+     for (fragment in expected) {
+       if (!fragment.isAdded) {
+@@ -471,18 +520,61 @@ private constructor(
+         transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
+       }
+     }
++    if (outgoingPopView != null && previous != null) {
++      transaction.setMaxLifecycle(previous.fragment, Lifecycle.State.STARTED)
++    }
+     transaction.setPrimaryNavigationFragment(active)
+     active?.sharedElementEnterTransition = sharedTransition
+     try {
+       transaction.commitNow()
+       displayedScreen = next
+       updateScreenHeaders(cards)
++      if (outgoingPopView != null && previous != null) {
++        startPopTransition(previous, next, outgoingPopView)
++      }
+     } finally {
+       active?.sharedElementEnterTransition = null
+     }
+     updateModals(manager, animated)
+   }
+
++  private fun startPopTransition(
++    outgoing: HybridNavigationScreen,
++    incoming: HybridNavigationScreen?,
++    outgoingView: View,
++  ) {
++    val width = content.width.toFloat()
++    if (width <= 0f) return
++    val originalZ = outgoingView.translationZ
++    outgoingView.bringToFront()
++    val incomingZ = incoming?.fragment?.view?.z ?: 0f
++    outgoingView.translationZ = maxOf(originalZ, incomingZ + 1f)
++    outgoingView.isEnabled = false
++    lateinit var transition: PopTransition
++    val animator = ValueAnimator.ofFloat(0f, width).apply {
++      duration = 125L
++      interpolator = PathInterpolator(0.2f, 0.9f, 0.3f, 1f)
++      addUpdateListener {
++        if (!transition.cancelled) outgoingView.translationX = it.animatedValue as Float
++      }
++      doOnEnd {
++        if (transition.cancelled) return@doOnEnd
++        popTransition = null
++        outgoingView.translationX = 0f
++        outgoingView.translationZ = originalZ
++        outgoingView.isEnabled = true
++        val parent = parentController
++        val manager = if (parent != null && parent.fragment.isAdded) parent.fragment.childFragmentManager else null
++        if (manager != null && !manager.isStateSaved && outgoing !in cards() && outgoing.fragment.isAdded) {
++          manager.beginTransaction().remove(outgoing.fragment).commitNow()
++        }
++      }
++    }
++    transition = PopTransition(outgoing, outgoingView, originalZ, animator)
++    popTransition = transition
++    animator.start()
++  }
++
+   private fun updateModals(manager: FragmentManager, animated: Boolean) {
+     val modals = screens.filter { it !== screens.first() && it.presentation == ScreenPresentation.MODAL }
+     // Each sheet is its own window, so closing one leaves the sheets above it open.

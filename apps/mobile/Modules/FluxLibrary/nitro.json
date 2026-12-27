@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "fluxlibrary"],
+  "apple": {
+    "moduleName": "FluxLibrary"
+  },
+  "android": {
+    "namespace": ["app", "fluxlibrary"],
+    "cxxLibName": "FluxLibrary"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

@@ -1,0 +1,39 @@
+{
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.6",
+    "app-fluxlibrary": "workspace:*",
+    "app-fluxstorage": "workspace:*",
+    "app-fluxvideo": "workspace:*",
+    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
+    "react": "19.3.0"
+  },
+  "workspaces": [
+    "Modules/*"
+  ],
+  "name": "flux-mobile",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "bundle": "nitro-ui bundle --output .build/app.js --platform android --android-assets-dir .build/android-assets",
+    "icons": "bash scripts/generate-app-icons.sh",
+    "build:android": "bash scripts/build-android-release.sh",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "nitro-ui-navigation@0.3.0": "patches/nitro-ui-navigation@0.3.0.patch",
+    "nitro-ui-renderer@0.3.0": "patches/nitro-ui-renderer@0.3.0.patch",
+    "nitro-ui-runtime@0.3.0": "patches/nitro-ui-runtime@0.3.0.patch"
+  }
+}

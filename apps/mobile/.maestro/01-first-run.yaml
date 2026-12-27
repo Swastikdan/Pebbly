@@ -1,0 +1,14 @@
+appId: app.flux.local.test
+name: First run opens server setup
+---
+- launchApp:
+    clearState: true
+- assertVisible: Set up your collection
+- tapOn: Flux Server
+- assertVisible: Server address
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- assertVisible: Server address
+- launchApp
+- assertVisible: Set up your collection

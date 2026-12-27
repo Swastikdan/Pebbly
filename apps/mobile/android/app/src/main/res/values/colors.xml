@@ -1,0 +1,18 @@
+<resources>
+  <color name="flux_canvas">#060606</color>
+  <color name="flux_surface">#18181A</color>
+  <color name="flux_ink">#FCFCFC</color>
+  <color name="flux_muted">#A6A6A8</color>
+  <color name="flux_line">#3C3C3F</color>
+  <color name="flux_accent">@color/flux_ink</color>
+  <color name="flux_on_accent">#181818</color>
+  <color name="flux_tonal">#2C2C2E</color>
+  <color name="m3_sys_color_dark_surface">@color/flux_canvas</color>
+  <color name="m3_sys_color_dark_surface_container">@color/flux_surface</color>
+  <color name="m3_sys_color_dark_on_surface">@color/flux_ink</color>
+  <color name="m3_sys_color_dark_on_surface_variant">@color/flux_muted</color>
+  <color name="m3_sys_color_dark_outline">@color/flux_line</color>
+  <color name="m3_sys_color_dark_secondary_container">@color/flux_tonal</color>
+  <color name="m3_sys_color_dark_on_secondary_container">@color/flux_ink</color>
+  <color name="flux_beta_icon_bg">#2563EB</color>
+</resources>

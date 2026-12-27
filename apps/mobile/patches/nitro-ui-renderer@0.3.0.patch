@@ -1,0 +1,320 @@
+diff --git a/Sources/NitroUIRenderer/Components/HybridLabel.swift b/Sources/NitroUIRenderer/Components/HybridLabel.swift
+index 017556ae92a66ec03a7ccdfa97b0748b9d5c0559..ebd2f217bacf530ea33ad098bf0415360347261e 100644
+--- a/Sources/NitroUIRenderer/Components/HybridLabel.swift
++++ b/Sources/NitroUIRenderer/Components/HybridLabel.swift
+@@ -32,6 +32,16 @@ final class HybridLabel: HybridLabelSpec {
+         measuredWidth = min(measuredWidth, width)
+       }
+ 
++      // Frame edges are rounded to the physical pixel grid independently, which
++      // can shave a pixel off fit-content labels and clip the trailing glyph
++      // (e.g. "Disconnect"). Reserve one pixel of horizontal slack for
++      // unconstrained labels.
++      let displayScale = max(Float(label.traitCollection.displayScale), 1)
++      if widthMode == NLMeasureUndefined ||
++        (widthMode == NLMeasureAtMost && measuredWidth < width) {
++        measuredWidth += 1 / displayScale
++      }
++
+       if heightMode == NLMeasureExactly {
+         measuredHeight = height
+       } else if heightMode == NLMeasureAtMost {
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+index edebe69e2cb526c9875b52378b84704e6a03b10b..d271449aa91251b229867f6d8a244c767c93aa7b 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+@@ -27,7 +27,10 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
+     layoutNode = view.makeMeasuredLayoutNode()
+     lastChange = Self.getChange(for: view)
+     try super.init()
+-    view.font = .systemFont(ofSize: 17)
++    view.font = .systemFont(ofSize: 15)
++    (view as? UITextView)?.textColor = .label
++    (view as? UITextField)?.textColor = .label
++    view.tintColor = .label
+     view.backgroundColor = .clear
+     view.onBeforeTextChange = { [weak self] range, replacement in
+       return self?.shouldChangeText(in: range, replacement: replacement) ?? true
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt b/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
+index b730f04ff673166ad9ac45ff5ffb85522b23788b..eeae88a9c6a9ec4ddf67cb259e919de5302f14bb 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/GestureDispatcher.kt
+@@ -70,6 +70,12 @@ class GestureDispatcher(private val host: ViewState, recognizers: Array<HybridGe
+     for (handler in handlers) handler.cancel(host.owner)
+   }
+ 
++  fun hasActivePan(): Boolean =
++    handlers.any {
++      it is HybridPanGestureRecognizer &&
++        (it.state == GestureRecognizerState.BEGAN || it.state == GestureRecognizerState.CHANGED)
++    }
++
+   fun detach() {
+     for (handler in handlers) handler.cancel(host.owner)
+     if (view is GestureHost) view.observeTouch = null else view.setOnTouchListener(null)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
+index 8c3d3672a02f8e2b8358146bd9e0ab2b9f5163da..c1b57a893410f0e2b9a8e9da3721ccb9af8e45ea 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageLoader.kt
+@@ -142,8 +142,12 @@ private constructor(
+     }
+   }
+ 
+-  override fun dropImage(forView: HybridImageViewSpec) {
++  internal fun cancelRequest(forView: HybridImageViewSpec) {
+     requests.remove(forView)
++  }
++
++  override fun dropImage(forView: HybridImageViewSpec) {
++    cancelRequest(forView)
+     forView.setLoadedImage(null)
+   }
+ 
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
+index 0893ec187eb029a354988ef627f38031374ca5ef..f735863a77e1bbeb7b0434a348447e6abb328aa3 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridImageView.kt
+@@ -19,11 +19,18 @@ private constructor(private val imageView: VisibleImageView, override val native
+     nativeState.bind(this)
+     imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+     imageView.onSizeChange = ::requestSizedImage
+-    imageView.onVisibility = { next ->
++    imageView.onVisibility = { next, retainImage ->
+       visible = next
+       val current = loader
+       if (current != null) {
+-        if (next) current.requestImage(this) else current.dropImage(this)
++        if (next) {
++          current.requestImage(this)
++        } else if (retainImage && current is HybridImageLoader) {
++          // Keep the last frame while a mounted screen is covered by navigation.
++          current.cancelRequest(this)
++        } else {
++          current.dropImage(this)
++        }
+       }
+     }
+   }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
+index 5a5ae67a5a8b3292e1c1928a3776ebecf6f7f367..a51100565c605b8d0f6156145559a64c9aff4777 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridLongPressGestureRecognizer.kt
+@@ -60,8 +60,8 @@ class HybridLongPressGestureRecognizer : HybridLongPressGestureRecognizerSpec(),
+     when (event.actionMasked) {
+       MotionEvent.ACTION_DOWN -> {
+         if (event.eventTime - lastUp > ViewConfiguration.getDoubleTapTimeout()) taps = 0
+-        x = event.x
+-        y = event.y
++        x = event.rawX
++        y = event.rawY
+         state = GestureRecognizerState.POSSIBLE
+         if (taps.toDouble() == numberOfTapsRequired) {
+           val finiteDuration = minimumPressDuration.isFinite()
+@@ -78,7 +78,7 @@ class HybridLongPressGestureRecognizer : HybridLongPressGestureRecognizerSpec(),
+         }
+       }
+       MotionEvent.ACTION_MOVE -> {
+-        val movement = hypot(event.x - x, event.y - y) / host.view.resources.displayMetrics.density
++        val movement = hypot(event.rawX - x, event.rawY - y) / host.view.resources.displayMetrics.density
+         if (movement > allowableMovement) cancel(host.owner)
+         else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
+           emit(GestureRecognizerState.CHANGED, host.owner)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+index 740cc70ac72acfc878dde915553bd6d3da00301b..04803516a3c63df7c4b0276c27958be046d6b588 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridPanGestureRecognizer.kt
+@@ -4,8 +4,10 @@ import android.view.MotionEvent
+ import android.view.VelocityTracker
+ import android.view.View
+ import android.view.ViewConfiguration
++import android.view.ViewGroup
+ import com.margelo.nitro.core.Callback
+ import com.margelo.nitro.core.callOnUI
++import kotlin.math.abs
+ import kotlin.math.hypot
+ 
+ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGesture {
+@@ -89,6 +91,10 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+             state = GestureRecognizerState.FAILED
+             return
+           }
++          if (canHitScrollableDescendant(view, startX, startY, dx, dy)) {
++            state = GestureRecognizerState.FAILED
++            return
++          }
+           view.parent?.requestDisallowInterceptTouchEvent(true)
+           emit(GestureRecognizerState.BEGAN, host.owner)
+         } else if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
+@@ -106,6 +112,38 @@ class HybridPanGestureRecognizer : HybridPanGestureRecognizerSpec(), AndroidGest
+     }
+   }
+ 
++  private fun canHitScrollableDescendant(
++    view: View,
++    rawX: Float,
++    rawY: Float,
++    dx: Double,
++    dy: Double,
++  ): Boolean {
++    if (view !is ViewGroup) return false
++    val verticalDown = dy > 0 && abs(dy) > abs(dx) * 1.15
++    val horizontal = abs(dx) > abs(dy) * 1.15
++    if (!verticalDown && !horizontal) return false
++    val hDir = if (dx < 0) 1 else -1
++    val location = IntArray(2)
++
++    fun visit(group: ViewGroup): Boolean {
++      for (i in group.childCount - 1 downTo 0) {
++        val child = group.getChildAt(i)
++        if (!child.isShown || child.width <= 0 || child.height <= 0) continue
++        child.getLocationOnScreen(location)
++        val left = location[0].toFloat()
++        val top = location[1].toFloat()
++        if (rawX < left || rawX > left + child.width || rawY < top || rawY > top + child.height) continue
++        if (verticalDown && child.canScrollVertically(-1)) return true
++        if (horizontal && child.canScrollHorizontally(hDir)) return true
++        if (child is ViewGroup && visit(child)) return true
++      }
++      return false
++    }
++
++    return visit(view)
++  }
++
+   override fun cancel(view: HybridViewSpec) {
+     if (state == GestureRecognizerState.BEGAN || state == GestureRecognizerState.CHANGED)
+       emit(GestureRecognizerState.CANCELLED, view)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
+index 85fd4be01640581c4b5deaf23f2948bc7522d3e5..61e10b277856a94b803f5cdc46acaf9d7a2148f7 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTapGestureRecognizer.kt
+@@ -34,13 +34,13 @@ class HybridTapGestureRecognizer : HybridTapGestureRecognizerSpec(), AndroidGest
+       MotionEvent.ACTION_DOWN -> {
+         if (event.eventTime - lastUp > ViewConfiguration.getDoubleTapTimeout()) taps = 0
+         state = GestureRecognizerState.POSSIBLE
+-        x = event.x
+-        y = event.y
++        x = event.rawX
++        y = event.rawY
+         maxTouches = 1
+       }
+       MotionEvent.ACTION_POINTER_DOWN -> maxTouches = maxOf(maxTouches, event.pointerCount)
+       MotionEvent.ACTION_MOVE -> {
+-        val distance = hypot(event.x - x, event.y - y)
++        val distance = hypot(event.rawX - x, event.rawY - y)
+         val slop = ViewConfiguration.get(host.view.context).scaledTouchSlop
+         if (distance > slop) state = GestureRecognizerState.FAILED
+       }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+index 2fce484c7c009b127135e2fa33ce62a3fbb423a4..074f07c2b68e36d36adc263d1d1662fb52e04f33 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+@@ -1,5 +1,6 @@
+ package com.margelo.nitro.renderer
+ 
++import android.content.res.Configuration
+ import android.graphics.Color
+ import android.text.InputType
+ import android.view.Gravity
+@@ -162,9 +163,11 @@ private constructor(
+   companion object : HybridTextInputSpec.Companion {
+     fun create(multiline: Boolean): HybridTextInput {
+       val editor = NativeTextInputView(AndroidHost.context)
+-      editor.setTextColor(Color.BLACK)
+-      editor.setHintTextColor(Color.GRAY)
+-      editor.textSize = 17f
++      val night = (AndroidHost.context.resources.configuration.uiMode and
++        Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
++      editor.setTextColor(if (night) Color.WHITE else Color.BLACK)
++      editor.setHintTextColor(if (night) Color.GRAY else Color.DKGRAY)
++      editor.textSize = 15f
+       editor.includeFontPadding = false
+       editor.minWidth = 0
+       editor.minHeight = 0
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
+index dc34866dda9292ce0d34ed378fd5894057ae7f17..bc7672c75d8d418df2591360ff2bb9f4dc22b78f 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/NitroViewGroup.kt
+@@ -101,6 +101,11 @@ open class NitroViewGroup(context: Context) : ViewGroup(context), GestureHost {
+ 
+   override var observeTouch: ((MotionEvent) -> Unit)? = null
+ 
++  override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
++    if ((tag as? ViewState)?.hasActivePan() == true) return true
++    return super.onInterceptTouchEvent(event)
++  }
++
+   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+     if (!isEnabled) return false
+     observeTouch?.invoke(event)
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
+index d465380c57630e4480d2844a2f46eded33b1f394..2263017b8e539fa734d489f727c695dae2569ba4 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
+@@ -15,7 +15,14 @@ internal fun textMeasure(label: TextView): LayoutNode.Measure =
+     val bottom = label.paddingBottom
+     label.setPadding(0, 0, 0, 0)
+     label.measure(widthSpec, heightSpec)
+-    val measuredWidth = label.measuredWidth / density
++    // Frame edges are rounded to the physical pixel grid independently, which can
++    // shave a pixel off fit-content labels and clip the trailing glyph (e.g.
++    // "Disconnect"). Reserve one pixel of horizontal slack unless the label was
++    // constrained to the given width.
++    val specWidth = View.MeasureSpec.getSize(measureSpec(width, widthMode, density))
++    val constrained = widthMode == View.MeasureSpec.EXACTLY ||
++      (widthMode == View.MeasureSpec.AT_MOST && label.measuredWidth >= specWidth)
++    val measuredWidth = (label.measuredWidth + if (constrained) 0 else 1) / density
+     val measuredHeight = label.measuredHeight / density
+     label.setPadding(left, top, right, bottom)
+     val rawWidth = measuredWidth.toRawBits()
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
+index ba7162b0091699dfc424f778fcc7e47239a2dd69..274cb604d8a81915ed6ee92576a8aa6dc86e0930 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
+@@ -371,6 +371,8 @@ class ViewState(
+     gestures = gestureRecognizers?.let { GestureDispatcher(this, it) }
+   }
+ 
++  internal fun hasActivePan(): Boolean = gestures?.hasActivePan() == true
++
+   override fun animate(duration: Double, curve: AnimationCurve, animations: Callback<() -> Unit>) =
+     HybridAnimator.capture(duration, curve, null, animations)
+ 
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
+index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..db360e5a73663e5ea9983510739837f42413b190 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
+@@ -63,7 +63,7 @@ internal class VisibleImageView(context: Context) :
+   }
+ 
+   var onSizeChange: (() -> Unit)? = null
+-  var onVisibility: ((Boolean) -> Unit)? = null
++  var onVisibility: ((Boolean, Boolean) -> Unit)? = null
+   private val visibleRect = Rect()
+   private var visible = false
+ 
+@@ -77,7 +77,7 @@ internal class VisibleImageView(context: Context) :
+   override fun onDetachedFromWindow() {
+     viewTreeObserver.removeOnScrollChangedListener(this)
+     viewTreeObserver.removeOnGlobalLayoutListener(this)
+-    setVisible(false)
++    setVisible(false, retainImage = true)
+     super.onDetachedFromWindow()
+   }
+ 
+@@ -106,12 +106,12 @@ internal class VisibleImageView(context: Context) :
+         isShown &&
+         windowVisibility == VISIBLE &&
+         getGlobalVisibleRect(visibleRect)
+-    setVisible(next)
++    setVisible(next, retainImage = !isShown || windowVisibility != VISIBLE)
+   }
+ 
+-  private fun setVisible(next: Boolean) {
++  private fun setVisible(next: Boolean, retainImage: Boolean) {
+     if (visible == next) return
+     visible = next
+-    onVisibility?.invoke(next)
++    onVisibility?.invoke(next, retainImage)
+   }
+ }

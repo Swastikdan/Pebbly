@@ -1,0 +1,11 @@
+{
+  "extends": "nitro-ui-cli/tsconfig.json",
+  "include": ["src"],
+  "compilerOptions": {
+    "paths": {
+      "@flux/api-client/contracts/*": ["../../packages/api-client/src/contracts/*"],
+      "@/*": ["./src/*"],
+      "@flux/media-core": ["../../packages/media-core/src/index.ts"]
+    }
+  }
+}

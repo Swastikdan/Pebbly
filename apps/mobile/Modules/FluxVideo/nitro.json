@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "fluxvideo"],
+  "apple": {
+    "moduleName": "FluxVideo"
+  },
+  "android": {
+    "namespace": ["app", "fluxvideo"],
+    "cxxLibName": "FluxVideo"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

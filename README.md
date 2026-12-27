@@ -1,268 +1,57 @@
-# Pebbly
+# Pebbly + Flux
 
-Pebbly is a full-stack movie and TV show discovery app built with TanStack Start, Cloudflare Workers, D1 (SQLite), Drizzle ORM, Valibot, Clerk, Cloudflare Workers AI, and TMDB metadata. It has media browsing, persistent watchlists, per-episode progress tracking, ranked custom collections, and conversational discovery with optional personalization.
----
+Use Pebbly on the web and Flux on your phone. Both use the same Pebbly account, watchlist, episode history, collections and recommendations. Flux still works offline with local media and can connect to an existing Flux Server.
 
-[![Deploy Preview](https://github.com/Swastikdan/Pebbly/actions/workflows/preview.yml/badge.svg)](https://github.com/Swastikdan/Pebbly/actions/workflows/preview.yml)
-[![Deploy Production](https://github.com/Swastikdan/Pebbly/actions/workflows/deploy.yml/badge.svg)](https://github.com/Swastikdan/Pebbly/actions/workflows/deploy.yml)
+## Repository
 
-## Documentation
+| Directory | Contents |
+| --- | --- |
+| [apps/web](apps/web) | Pebbly website, Clerk sign-in, Nitro API, Cloudflare Worker, D1 schema and migrations |
+| [apps/mobile](apps/mobile) | Flux NitroUI app, Kotlin and Swift modules, native player, downloads, Cast and tracking tools |
+| [packages](packages) | Only the Flux media parser, metadata rules and server contracts needed by the mobile app |
 
-In-depth architecture docs live in the [`docs/`](./docs/) folder:
+The web and phone projects keep their original lockfiles. The Flux desktop apps, web player and media server are excluded. A separate Flux Server remains optional for LAN playback and necessary for server downloads.
 
-| Document                                                   | Covers                                                                |
-| :--------------------------------------------------------- | :-------------------------------------------------------------------- |
-| [Architecture](./docs/architecture.md)                     | Tech stack, layers, request flows, deployment & CI                    |
-| [Server Layer](./docs/server-layer.md)                     | Nitro, server functions, auth, RBAC, AI engine                        |
-| [Client Layer](./docs/client-layer.md)                     | Routing, data fetching, state, repository pattern, optimistic updates |
-| [Data Model](./docs/data-model.md)                         | Every D1 table, index, constraint & migration                         |
-| [Architecture Decisions](./docs/architecture-decisions.md) | ADRs, why the code is shaped the way it is                            |
-| [File Reference](./docs/file-reference.md)                 | A per-file map of the entire repository                               |
-| [Contributing](./docs/contributing.md)                     | How to keep the docs accurate as the code changes                     |
+## Run locally
 
----
+Use Node 24, pnpm 12.9.1 and Bun 1.5.0. From the root, run the following once.
 
-## Key features
-
-### Media discovery and watchlist
-
-- Browse trending, popular, top-rated, upcoming, and curated movie/TV collections.
-- Cross-media search with genre, media type, and keyword filters.
-- Detail pages with cast/crew info, trailers, season/episode browsers, and optional external-player redirect links.
-- Watchlist statuses (`watch-later`, `watching`, `done`, `dropped`), per-episode progress, and reaction tags (`loved`, `liked`, `mixed`, `not-for-me`, `recommended`).
-- Custom collections with public share pages (`/c/<id>`): choose an accent color, add or remove titles from the collection picker, and optionally rank titles with drag-to-reorder controls. Owners can edit, clone, and bulk-manage titles; visitors only see public collections. Watchlists and collections sync across devices via Cloudflare D1.
-- Light/dark/system themes resolved before first paint (no flash of the wrong palette).
-
-### Discover
-
-- Ask for a film or show by mood, genre, language, year, runtime or a reference title. Refine results without a watchlist.
-- Find similar titles from media details, a watchlist or a collection. Discover checks catalog facts with TMDB and explains each match.
-- Temporary feedback stays in the current visit. Save a title to the watchlist, save a set to Past picks or explicitly remember preferences. Manage personalization and export data in Privacy center.
-- Discover uses the existing `ai-recommendations` permission. Apply D1 migrations through `0018_discovery_preferences.sql` before release. The built-in parser works without AI. Set the Worker variable `DISCOVER_AI_ENABLED=true` only after reviewing the provider's retention and logging settings. This allows Workers AI to interpret additional wording.
-
----
-
-## Tech stack
-
-| Layer                | Technology                                                                                                        |
-| :------------------- | :---------------------------------------------------------------------------------------------------------------- |
-| **Framework**        | [TanStack Start](https://tanstack.com/start) + [TanStack Router](https://tanstack.com/router) + React 19          |
-| **Host & Compute**   | [Cloudflare Workers](https://workers.cloudflare.com/) (Nitro `cloudflare_module` preset)                          |
-| **Database**         | [Cloudflare D1](https://developers.cloudflare.com/d1/) (SQLite) via [Drizzle ORM](https://orm.drizzle.team/)      |
-| **Validation**       | [Valibot](https://valibot.dev/) (Lightweight, modular schema validation)                                          |
-| **Authentication**   | [Clerk](https://clerk.com/) (`@clerk/react` + `@clerk/backend` JWT verification)                                  |
-| **AI Engine**        | Cloudflare Workers AI binding (`@cf/meta/llama-3.1-8b-instruct-fast`, JSON mode)                                  |
-| **Styling**          | Tailwind CSS 4, [coss ui](https://coss.com/ui) components on Base UI (`@base-ui/react`), light/dark/system themes |
-| **Data Fetching**    | TanStack Query (React Query)                                                                                      |
-| **State Management** | Zustand                                                                                                           |
-| **Tooling**          | Vite 8, Prettier (formatting) + Biome (linting), TypeScript, Wrangler                                             |
-
----
-
-## Project structure
-
-```text
-├── drizzle/                         # Drizzle generated SQL migrations for Cloudflare D1
-├── server/                          # Nitro server routes and scheduled tasks
-│   └── tasks/snapshots.ts           # Daily watchlist snapshots cron task
-├── src/
-│   ├── server/                      # Co-located backend server functions & database layer
-│   │   ├── db/                      # D1 database schema & Drizzle client
-│   │   ├── helpers/                 # Shared DB logic (watch items, episode sync, snapshots)
-│   │   ├── fns/                     # Type-safe TanStack Start server functions (rpc guards, watchlist, lists, recs, admin)
-│   │   ├── schema/                  # Valibot schemas & typed API result contracts
-│   │   ├── auth.server.ts           # Clerk server-side JWT verification & user resolution
-│   │   ├── prompts.ts               # Context-aware prompt builders for AI recommendations
-│   │   ├── ai.ts                    # Workers AI client
-│   │   └── rbac.ts                  # Role-based access control & feature flags
-│   ├── lib/                         # Core utilities, query keys, TMDB queries
-│   │   ├── data/                    # Optimistic journal, op builders, watchlist queries
-│   │   ├── repository/              # Remote/local mutation layer (repository pattern)
-│   │   └── query/                   # TanStack Query client, provider, key factory
-│   ├── components/                  # UI components (coss ui on Base UI) & domain widgets
-│   │   ├── ui/                      # Base UI-based primitives + theming
-│   │   ├── discovery/                  # Discover screens, session and home rail
-│   │   ├── external-player-link.tsx # Play link that opens the external player
-│   │   └── media-card.tsx           # Reusable media grid/carousel card
-│   ├── stores/                      # Zustand guest/local stores (watchlist, lists, progress, daily pick)
-│   ├── hooks/                       # Custom hooks (watchlist, watch progress, theme, recommendations, RBAC)
-│   ├── routes/                      # TanStack file-based routes (incl. public /c/$id list pages)
-│   ├── domain/                      # Dependency-free shared domain contracts
-│   └── types.d.ts                   # Query-shape declarations
-├── wrangler.toml                    # Cloudflare Workers & D1 configuration
-├── wrangler.preview.toml            # Preview Worker config for cf-* branches
-├── drizzle.config.ts                # Drizzle Kit migration generator config
-└── drizzle.studio.config.ts         # Drizzle Studio dashboard config
+```sh
+bun run setup
+cd apps/web
+cp .env.example .env.local
+pnpm db:migrate:local
 ```
 
----
+Fill in the public Clerk and TMDB settings in the web environment and put the private Clerk credentials in the ignored local Worker secrets file, following [Pebbly setup](apps/web/README.md). Use two terminals at the root for `bun run web` and `bun run mobile`. The [mobile guide](apps/mobile/README.md) lists the Android SDK, NDK and iOS prerequisites.
 
-## Getting started
+## Connect a phone
 
-### Prerequisites
+1. Deploy the combined Worker for the environment you intend to test. The inherited Wrangler files refer to the original Pebbly production and preview resources. Review the Worker name, D1 binding and secrets before any remote command. For a separate installation use its own database, apply the migrations in order and update the HTTPS origin and handoff allowlist in [pebbly.ts](apps/mobile/src/pebbly.ts). The existing production URL remains the default.
+2. On the phone, open **Settings → Pebbly sync**. Follow the device link, sign in on the website and approve the matching code. Previously issued tokens retain basic sync only. Disconnect and pair again after the updated Worker is live to approve the new permissions.
+3. Use **Watchlist → Pebbly** for activity, undo, backups, releases, notifications, yearly insights, account preferences and JSON file transfer. A backup restore replaces watchlist membership across devices. JSON imports merge matching items and add watched episodes. The native file picker accepts up to 16 MiB.
+4. Open **Search → Discover** for private or personalized picks. Choose a reference from your watchlist, a collection, or the title menu. The account needs Pebbly's AI recommendations permission. Catalog browsing by genre, keyword and upcoming date also works without linking. Optional external playback follows the website's feature permissions.
+5. Open a synced collection and choose **Manage in Pebbly** for visibility, sharing, description, ranking, color, cloning and bulk actions. Shared pages open on the website.
 
-- Node.js 22+
-- `pnpm` (v10+)
-- A TMDB API Read Access Token
-- A Clerk Application
-- A Cloudflare Account (with D1 and Workers AI enabled)
-- A Google Gemini API Key (optional, local-development fallback only)
-- A PostHog project (the project token is safe to expose in the browser)
+The website handles Clerk authorization, device revocation, full account export, deletion and administration. The mobile app keeps Flux's existing theme and navigation. It uses native components for tracking. Mobile updates use this project's release feed. GitHub's anonymous updater needs publicly accessible signed release assets and cannot download private releases. Distribute private test builds separately. Do not publish the repository or include signing keys to enable updates.
 
-### Environment setup
+## Sync behavior
 
-1. **Clone the repository:**
+The native client pairs through the existing device-code flow. The actions endpoint accepts a new tracking token, validates requests against the same schemas as the web handlers and derives the account from the token. Device tokens have no administrative access. Revoke access from the website's **Connect Flux** page.
 
-   ```bash
-   git clone https://github.com/Swastikdan/Pebbly.git
-   cd Pebbly
-   ```
+Watchlist changes, collections, watched episodes and viewing sessions queue in local storage while offline. The foreground refresh runs every minute. Movies send percentage changes in five-point increments. Episodes count as watched at 95% or by manual selection. Watch time counts active playback and is flushed on pause, episode changes, exit and periodic checkpoints. Seeking does not contribute the skipped duration. Exact playback offsets remain with Flux. Discover, alerts, insights, restores and file transfers need a connection.
 
-2. **Install dependencies:**
+## Verification
 
-   ```bash
-   pnpm install
-   ```
-
-3. **Configure environment variables:**
-   Create a `.env` or `.dev.vars` file in the project root (see
-   `.env.example`; local dev secrets live in `.dev.vars`, production secrets
-   use `wrangler secret put`):
-
-   ```env
-   # Clerk Auth
-   VITE_CLERK_PUBLISHABLE_KEY=pk_test_YOUR_CLERK_PUBLISHABLE_KEY
-   VITE_CLERK_ISSUER_URL=https://your-app.clerk.accounts.dev
-
-   # App URLs
-   VITE_PUBLIC_APP_URL=http://localhost:3000
-
-   # TMDB API (read-only public API key, safe for client)
-   VITE_PUBLIC_TMDB_ACCESS_TOKEN=your_tmdb_read_access_token
-   VITE_PUBLIC_TMDB_API_URL=https://api.themoviedb.org/3
-
-   # PostHog (disabled locally unless VITE_PUBLIC_APP_ENV is preview/production)
-   VITE_PUBLIC_POSTHOG_PROJECT_TOKEN=phc_your_project_token
-   VITE_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
-
-
-   # Clerk server-side session verification (@clerk/backend)
-   CLERK_SECRET_KEY=sk_test_YOUR_CLERK_SECRET_KEY
-   CLERK_ISSUER_URL=https://your-app.clerk.accounts.dev
-
-   # Cloudflare (needed for `pnpm db:studio` dashboard & GitHub Actions)
-   CLOUDFLARE_API_TOKEN=your_cloudflare_api_token
-   CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
-   ```
-
-4. **Initialize the local database:**
-   ```bash
-   pnpm db:migrate:local
-   ```
-
----
-
-## Running locally
-
-- **Run frontend dev server (Vite + Node SSR):**
-
-  ```bash
-  pnpm dev
-  ```
-
-- **Run full Cloudflare Workers + Miniflare D1 emulator locally:**
-
-  ```bash
-  pnpm preview:cf
-  ```
-
-- **Run TypeScript validation & Biome linting:**
-  ```bash
-  pnpm typecheck
-  pnpm lint
-  ```
-
----
-
-## Database and migrations
-
-- **Generate new SQL migration after editing `src/server/db/schema.ts`:**
-
-  ```bash
-  pnpm db:generate
-  ```
-
-- **Apply migrations to local database (`.wrangler` emulator):**
-
-  ```bash
-  pnpm db:migrate:local
-  ```
-
-- **Apply migrations to remote Cloudflare D1 database (Production):**
-
-  ```bash
-  pnpm db:migrate:prod
-  ```
-
-- **Open Drizzle Studio to view/edit database tables in your browser:**
-  ```bash
-  pnpm db:studio
-  ```
-
----
-
-## Deploying to Cloudflare
-
-Before the first deploy, add these GitHub Actions secrets from your PostHog
-project settings. The workflows inject them at build time for both preview and
-production; local development intentionally does not send analytics.
-
-- `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN`
-- `VITE_PUBLIC_POSTHOG_HOST` (normally `https://us.i.posthog.com`)
-
-Deployment is automated via GitHub Actions:
-
-- `ci.yml` runs typecheck, lint, and a build on every PR targeting `cloudflare`.
-- On pushes to `cloudflare`, `deploy.yml` applies D1 migrations and deploys the production Worker.
-- On pushes to any `cf-*` branch, `preview.yml` deploys an isolated preview Worker with its own `pebbly-preview` D1 database.
-
-Or deploy manually:
-
-```bash
-# 1. Apply any pending migrations to production D1
-pnpm db:migrate:prod
-
-# 2. Build and publish to Cloudflare Workers
-pnpm deploy:cf
+```sh
+bun run check
 ```
 
----
+The command type-checks both apps, tests the mobile code, bundles Android JavaScript, lints and tests the website, builds the production Worker, then runs [the device API smoke test](apps/web/scripts/device-smoke.cjs) against a disposable local D1 database. No live account or production credentials are needed for those checks. The root CI workflow also requests a native Android debug build. The original nested web deployment workflows are inactive at this repository level. No automatic deployment is configured.
 
-## Available scripts
+For device testing, verify that a title saved on the website appears on the phone, mark one episode offline, reconnect, and verify the same episode on the website. Test JSON import and export in the system file picker. Revoke the device on the website, then check that further sync requests are rejected.
 
-| Script                  | Description                                                     |
-| :---------------------- | :-------------------------------------------------------------- |
-| `pnpm dev`              | Run Vite development server                                     |
-| `pnpm preview:cf`       | Build and run full app on local Cloudflare Worker & D1 emulator |
-| `pnpm build`            | Build production bundle (Nitro Cloudflare preset)               |
-| `pnpm db:generate`      | Generate SQL migrations from `src/server/db/schema.ts`          |
-| `pnpm db:migrate:local` | Apply migrations to local Miniflare D1 database                 |
-| `pnpm db:migrate:prod`  | Apply migrations to Cloudflare production D1 database           |
-| `pnpm db:studio`        | Launch Drizzle Studio database explorer                         |
-| `pnpm deploy:cf`        | Build and deploy directly to Cloudflare Workers                 |
-| `pnpm typecheck`        | Run TypeScript compiler type-checking                           |
-| `pnpm lint`             | Run Biome linter                                                |
-| `pnpm format`           | Auto-format codebase with Prettier                              |
-| `pnpm format:check`     | Verify formatting without writing (CI-friendly)                 |
+## Source snapshots
 
----
-
-## License and acknowledgments
-
-- Released under the [MIT License](./LICENSE).
-- Movie and TV metadata provided by [TMDB](https://www.themoviedb.org/).
-- AI Recommendations powered by [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/).
-- Built with TanStack Start, Cloudflare Workers, D1, Drizzle ORM, Valibot, Clerk, and Tailwind CSS.
-
-Contributions are welcome, see [CONTRIBUTING.md](./CONTRIBUTING.md) and the
-[Code of Conduct](./CODE_OF_CONDUCT.md).
+- Pebbly web and backend from Swastikdan/Pebbly at a3c09f48ad0a5ec7a41d4eaf68965d1a983bffbf. See [web license](apps/web/LICENSE).
+- Flux mobile and shared TypeScript from Swastikdan/Flux at da9e0e942a47a6a0f0843b73bcd552179ecdf650. The original [third-party notices](apps/mobile/src/data/open-source-licenses.json) are included. The web license only covers the Pebbly portion.

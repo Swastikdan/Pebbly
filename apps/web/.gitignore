@@ -1,0 +1,31 @@
+node_modules
+.DS_Store
+dist
+dist-ssr
+*.local
+count.txt
+.env
+.nitro
+.tanstack
+.output
+.vinxi
+todos.json
+.vercel
+.gemini/*
+.pnpm-store
+.agents
+
+# Cloudflare / wrangler
+.dev.vars
+.wrangler/
+
+TODO.md
+REFACTOR_PLAN.md
+/plans
+/.commandcode
+
+# Local-only stress-test harness (kept untracked on purpose)
+/stress-test.mjs
+AGENT.md
+skills-lock.json
+/.claude

@@ -1,0 +1,102 @@
+diff --git a/android/build.gradle.kts b/android/build.gradle.kts
+index b76908c5ba4a83238bfbb17730b04c8e48015f91..eb8a2b027d52ecf219b1e7763333c6816b090d31 100644
+--- a/android/build.gradle.kts
++++ b/android/build.gradle.kts
+@@ -151,6 +151,10 @@ dependencies {
+   implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+   compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+   implementation("org.chromium.net:cronet-embedded:143.7445.0")
++  implementation("androidx.media3:media3-exoplayer:1.4.1")
++  implementation("androidx.media3:media3-ui:1.4.1")
++  implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
++  implementation("org.nanohttpd:nanohttpd:2.3.1")
+ }
+ 
+ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+diff --git a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+--- a/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
++++ b/android/src/main/java/com/margelo/nitroui/runtime/NitroActivity.kt
+@@ -2,5 +2,8 @@
+ 
+ import android.content.ComponentCallbacks2
+ import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.util.AtomicFile
+ import android.view.View
+ import androidx.activity.enableEdgeToEdge
+@@ -18,12 +21,17 @@
+ /** Hosts a JS application whose runtime survives Activity recreation. */
+ open class NitroActivity : AppCompatActivity() {
+   internal lateinit var session: NitroSession
+   protected open val bundleAsset = "main.js"
++  private var splashReleased = false
++  private val splashHandler = Handler(Looper.getMainLooper())
++  private var splashWatchdog: Runnable? = null
+   private val reloadOnStart = LifecycleEventObserver { _, event ->
+     if (event == Lifecycle.Event.ON_START) reload()
+   }
+ 
+   override fun onCreate(savedInstanceState: Bundle?) {
+     val splashScreen = installSplashScreen()
++    splashReleased = false
++    splashWatchdog?.let(splashHandler::removeCallbacks)
+     // The retained JS session owns controllers and rebuilds their Fragment hosts.
+     // After process death there is no runtime, so JS reconstructs the application.
+@@ -35,13 +43,22 @@
+     session = ViewModelProvider(this)[NitroSession::class.java]
+     // With no bundle on the way, a Debug build shows the dev launcher or an error, and the splash screen would cover it.
+     splashScreen.setKeepOnScreenCondition {
+-      val window = session.window
+-      if (window == null) BuildConfig.DEBUG == false || DevServerStart.isLoading
+-      else window.shouldKeepSplashScreen()
++      if (splashReleased) false
++      else {
++        val window = session.window
++        if (window == null) BuildConfig.DEBUG == false || DevServerStart.isLoading
++        else window.shouldKeepSplashScreen()
++      }
+     }
+     val container = FragmentContainerView(this)
+     container.id = View.generateViewId()
+     setContentView(container)
++    val watchdog = Runnable {
++      splashReleased = true
++      container.invalidate()
++    }
++    splashWatchdog = watchdog
++    splashHandler.postDelayed(watchdog, 2500L)
+     container.doOnLayout {
+       AndroidHost.attach(this, ::reload)
+       val window = session.window
+@@ -60,7 +77,16 @@
+   private fun startBundled() {
+     session.close()
+-    val source = filesDir.resolve(bundleAsset)
+-    assets.open(bundleAsset).use { input ->
+-      source.outputStream().use { output -> input.copyTo(output) }
++    // Android clears the code cache on app and platform upgrades.
++    val source = codeCacheDir.resolve(bundleAsset)
++    if (!source.isFile) {
++      val cache = AtomicFile(source)
++      val output = cache.startWrite()
++      try {
++        assets.open(bundleAsset).use { input -> input.copyTo(output) }
++        cache.finishWrite(output)
++      } catch (error: Exception) {
++        cache.failWrite(output)
++        throw error
++      }
+     }
+     val runtime = JSRuntime(this)
+@@ -99,7 +125,10 @@
+   }
+ 
+   override fun onDestroy() {
++    splashWatchdog?.let(splashHandler::removeCallbacks)
++    splashWatchdog = null
+     session.runtime?.setActive(false)
+     super.onDestroy()
++    if (!isChangingConfigurations) session.close()
+     AndroidHost.detach(this, isChangingConfigurations)
+   }
