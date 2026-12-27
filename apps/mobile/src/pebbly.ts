@@ -1,7 +1,7 @@
 import { Platform } from 'nitro-ui-core'
 import type { WatchStatus } from '@/watchlist'
 
-export const PEBBLY_URL = 'https://pebbly.swastik.workers.dev'
+export const PEBBLY_URL = 'https://pebbly-flux.swastik.workers.dev'
 
 export type PebblyStatus = 'watch-later' | 'watching' | 'done' | 'dropped'
 export function pebblyPlaybackStatus(
@@ -117,8 +117,8 @@ export type PebblyDevicePollResult =
 
 /**
  * A Pebbly `/connect-flux` hand-off, e.g.
- * `flux://pebbly?linked=1&url=https%3A%2F%2Fpebbly.swastik.workers.dev` or
- * `flux://pebbly?token=flux_…&url=https%3A%2F%2Fpebbly.swastik.workers.dev`.
+ * `flux://pebbly?linked=1&url=https%3A%2F%2Fpebbly-flux.swastik.workers.dev` or
+ * `flux://pebbly?token=flux_…&url=https%3A%2F%2Fpebbly-flux.swastik.workers.dev`.
  */
 export function parsePebblyLink(raw: string): PebblyLinkPayload | null {
   const value = raw.trim()
@@ -143,7 +143,6 @@ export const PEBBLY_LINK_KEY = 'flux.pebbly.link.v1'
 
 const PEBBLY_HOSTS = new Set([
   PEBBLY_URL.toLowerCase(),
-  'https://pebbly-preview.swastik.workers.dev',
 ])
 
 function isPebblyHost(value: string) {

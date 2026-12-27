@@ -165,7 +165,7 @@ internal object AndroidTransfers {
     require(checksumPattern.matches(sha256))
     val source = URL(url)
     require(source.protocol == "https" && source.host == "github.com" && source.userInfo == null &&
-      source.path.startsWith("/Swastikdan/Pebbly-Flux/releases/download/"))
+      source.path.startsWith("/Swastikdan/Pebbly/releases/download/"))
     val directory = File(context.cacheDir, "updates").apply { mkdirs() }
     val apk = File(directory, "Flux-Android-$sha256.apk")
     val partial = File(directory, "Flux-Android-$sha256.part.apk")

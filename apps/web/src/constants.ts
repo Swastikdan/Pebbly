@@ -14,7 +14,7 @@ export const SITE_CONFIG = {
   description:
     "Track what you watch and keep custom lists, with AI recommendations built from your viewing history.",
   url: IS_PREVIEW_BUILD
-    ? "https://pebbly-preview.swastik.workers.dev"
+    ? "https://pebbly-flux.swastik.workers.dev"
     : "https://pebbly.swastik.workers.dev",
   defaultMetaImage:
     "https://ik.imagekit.io/swastikdan/Film-Fanatic/public/ogimage.webp",

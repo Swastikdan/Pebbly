@@ -24,7 +24,7 @@ import { Icon } from '@/components/Icon'
 
 type Stack = StackNavigationProp<RootStackParamList>
 
-const RELEASE_API = 'https://api.github.com/repos/Swastikdan/Pebbly-Flux/releases'
+const RELEASE_API = 'https://api.github.com/repos/Swastikdan/Pebbly/releases'
 
 type AndroidRelease = {
   tag_name: string

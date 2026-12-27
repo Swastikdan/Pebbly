@@ -42,7 +42,7 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      if (testSigning) applicationIdSuffix = ".test"
+      if (testSigning) applicationIdSuffix = ".pebbly"
       signingConfig = if (testSigning) signingConfigs.getByName("debug")
         else signingConfigs.findByName("production")
     }

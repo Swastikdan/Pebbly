@@ -24,6 +24,7 @@ async function smoke() {
     }),
   );
   try {
+    const healthUrl = "https://local.test/api/flux/health";
     const db = await mf.getD1Database("DB");
     for (const f of readdirSync("drizzle")
       .filter((f) => f.endsWith(".sql"))
@@ -40,6 +41,9 @@ async function smoke() {
         throw e;
       }
     }
+    const health = await mf.dispatchFetch(healthUrl);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).ok, true);
     const tokens = {};
     for (const name of ["a", "b", "legacy"]) {
       const token =

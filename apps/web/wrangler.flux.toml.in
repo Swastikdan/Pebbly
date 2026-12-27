@@ -1,0 +1,33 @@
+name = "pebbly-flux"
+main = ".output/server/index.mjs"
+compatibility_date = "2026-08-08"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+no_bundle = true
+upload_source_maps = true
+
+[ai]
+binding = "AI"
+
+[[rules]]
+type = "ESModule"
+globs = ["**/*.mjs", "**/*.js"]
+
+[assets]
+directory = ".output/public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pebbly-flux"
+database_id = "__D1_UUID__"
+migrations_dir = "drizzle"
+
+[vars]
+APP_ENV = "preview"
+JEV_RERANK = "false"
+FLUX_REVISION = "__REVISION__"
+
+[observability.logs]
+enabled = true
+invocation_logs = true
