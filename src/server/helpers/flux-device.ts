@@ -1,5 +1,5 @@
 import type { H3Event } from "h3";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { getHeader } from "h3";
 
 import { getDb } from "@/server/db/client";
@@ -15,7 +15,11 @@ export async function authenticateFluxDevice(event: H3Event) {
 
   const db = getDb(getEnv());
   const rows = await db
-    .select({ tokenId: fluxDeviceTokens.id, user: users })
+    .select({
+      tokenId: fluxDeviceTokens.id,
+      lastUsedAt: fluxDeviceTokens.lastUsedAt,
+      user: users,
+    })
     .from(fluxDeviceTokens)
     .innerJoin(users, eq(fluxDeviceTokens.userId, users.id))
     .where(eq(fluxDeviceTokens.tokenHash, await hashFluxToken(token)))
@@ -23,9 +27,23 @@ export async function authenticateFluxDevice(event: H3Event) {
   const match = rows[0];
   if (!match || match.user.isBanned === true) return null;
 
-  await db
-    .update(fluxDeviceTokens)
-    .set({ lastUsedAt: Date.now() })
-    .where(eq(fluxDeviceTokens.id, match.tokenId));
+  // Parallel watchlist and collection reads should not each write to D1.
+  // Check revocation and bans on every request, only coalesce the activity timestamp.
+  const now = Date.now();
+  const cutoff = now - 60_000;
+  if (match.lastUsedAt === null || match.lastUsedAt < cutoff) {
+    await db
+      .update(fluxDeviceTokens)
+      .set({ lastUsedAt: now })
+      .where(
+        and(
+          eq(fluxDeviceTokens.id, match.tokenId),
+          or(
+            isNull(fluxDeviceTokens.lastUsedAt),
+            lt(fluxDeviceTokens.lastUsedAt, cutoff),
+          ),
+        ),
+      );
+  }
   return match.user;
 }
