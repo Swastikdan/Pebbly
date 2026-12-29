@@ -186,6 +186,15 @@ export async function hasFeature(
   if (user?.isBanned === true) return false;
   if (!user) return false;
 
+  return hasAuthenticatedFeature(user, feature);
+}
+
+// Also used after Flux device-token authentication, which has no Clerk claims.
+export async function hasAuthenticatedFeature(
+  user: AuthUser,
+  feature: RbacFeature,
+): Promise<boolean> {
+  if (user.isBanned === true) return false;
   // Uniform gating for every feature, administrators included: the `global`
   // flag for the feature must be enabled AND the user must hold a role that
   // grants it. There is no admin bypass — admin status grants access to the
