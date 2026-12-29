@@ -120,6 +120,37 @@ export const fluxLinkCodes = sqliteTable(
   ],
 );
 
+export const fluxPlaybackProgress = sqliteTable(
+  "flux_playback_progress",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tmdbId: integer("tmdb_id").notNull(),
+    mediaType: text("media_type", { enum: MEDIA_TYPES }).notNull(),
+    season: integer("season"),
+    episode: integer("episode"),
+    position: real("position").notNull().default(0),
+    duration: real("duration").notNull().default(0),
+    played: integer("played", { mode: "boolean" }).notNull().default(false),
+    title: text("title"),
+    image: text("image"),
+    releaseDate: text("release_date"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("flux_playback_progress_user_media_uq").on(
+      t.userId,
+      t.tmdbId,
+      t.mediaType,
+    ),
+    index("flux_playback_progress_user_updated_idx").on(t.userId, t.updatedAt),
+    check("flux_playback_progress_position_ck", sql`${t.position} >= 0`),
+    check("flux_playback_progress_duration_ck", sql`${t.duration} >= 0`),
+  ],
+);
+
 export const watchItems = sqliteTable(
   "watch_items",
   {

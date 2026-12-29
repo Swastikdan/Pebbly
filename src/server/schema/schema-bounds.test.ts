@@ -2,11 +2,46 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
 import { setUserRolesArgsSchema } from "./admin";
-import { fluxWatchlistItemSchema } from "./flux";
+import {
+  fluxPlaybackProgressItemSchema,
+  fluxWatchlistItemSchema,
+} from "./flux";
 import { toggleListItemArgsSchema } from "./lists";
 import { generateRecommendationsArgsSchema } from "./recommendations";
 
 describe("input bounds", () => {
+  it("validates Flux playback progress bounds", () => {
+    const valid = {
+      tmdbId: 550,
+      mediaType: "movie",
+      position: 120.5,
+      duration: 8340,
+    };
+    expect(v.safeParse(fluxPlaybackProgressItemSchema, valid).success).toBe(
+      true,
+    );
+    expect(
+      v.safeParse(fluxPlaybackProgressItemSchema, {
+        ...valid,
+        mediaType: "tv",
+        season: 1,
+        episode: 2,
+        played: false,
+      }).success,
+    ).toBe(true);
+    for (const bad of [
+      { ...valid, position: -1 },
+      { ...valid, duration: -5 },
+      { ...valid, position: Number.POSITIVE_INFINITY },
+      { ...valid, duration: 700_000 },
+      { ...valid, season: -1 },
+    ]) {
+      expect(v.safeParse(fluxPlaybackProgressItemSchema, bad).success).toBe(
+        false,
+      );
+    }
+  });
+
   it("distinguishes leaving a Flux reaction unchanged from setting or clearing it", () => {
     const item = { tmdbId: 42, mediaType: "movie", inWatchlist: true };
     expect(v.parse(fluxWatchlistItemSchema, item)).not.toHaveProperty(

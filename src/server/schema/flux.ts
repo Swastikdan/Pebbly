@@ -68,3 +68,26 @@ export const fluxCollectionChangeSchema = v.variant("op", [
     items: v.pipe(v.array(v.object(identityFields)), v.maxLength(1000)),
   }),
 ]);
+
+export const fluxPlaybackProgressItemSchema = v.object({
+  ...identityFields,
+  season: v.optional(v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0)))),
+  episode: v.optional(
+    v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  ),
+  position: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(604_800)),
+  duration: v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(604_800)),
+  played: v.optional(v.boolean()),
+  clear: v.optional(v.boolean()),
+  title: metadataFields.title,
+  image: metadataFields.image,
+  releaseDate: metadataFields.releaseDate,
+  updatedAt: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+});
+export type FluxPlaybackProgressItem = v.InferOutput<
+  typeof fluxPlaybackProgressItemSchema
+>;
+
+export const fluxPlaybackProgressUpdateSchema = v.object({
+  items: v.pipe(v.array(fluxPlaybackProgressItemSchema), v.maxLength(100)),
+});
