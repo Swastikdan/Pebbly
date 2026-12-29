@@ -10,6 +10,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { useMediaState } from "@/hooks/use-watchlist";
 import { buildVidyUrl, resolvePlaybackMode } from "@/lib/playback";
 import { useRepository } from "@/lib/repository/use-repository";
+import { previewCheckpoint, recordPreview } from "@/server/fns/flux";
 import { cn } from "@/lib/utils";
 
 // A `?play=true` landing should launch exactly one player, even when the
@@ -309,12 +310,14 @@ export function ExternalPlayerLink({
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {playerUrl && (
-          <iframe
-            src={playerUrl}
-            title={`Play ${title}`}
-            className="min-h-0 w-full flex-1 border-0 bg-black"
-            allow="encrypted-media; autoplay *; fullscreen *"
-            allowFullScreen
+          <PreviewFrame
+            key={playerUrl}
+            url={playerUrl}
+            tmdbId={tmdbId}
+            type={type}
+            title={metadata?.title ?? title}
+            season={season}
+            episode={episode}
           />
         )}
       </DialogPopup>
@@ -388,5 +391,96 @@ export function ExternalPlayerLink({
         {label}
       </a>
     </>
+  );
+}
+
+function PreviewFrame({
+  url, tmdbId, type, title, season, episode,
+}: ExternalPlayerLinkProps & { url: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    let active = true;
+    const media = { tmdbId, mediaType: type };
+    const fallback = window.setTimeout(() => {
+      active = false;
+      setSrc(url);
+    }, 2500);
+    const load = async () => {
+      const result = await previewCheckpoint({ data: media }).catch(() => null);
+      if (!active) return;
+      window.clearTimeout(fallback);
+      const saved = result?.ok ? result.data : null;
+      const target = new URL(url);
+      if (type === "tv" && season == null && episode == null &&
+          saved?.season != null && saved.episode != null) {
+        target.pathname = `/tv/${tmdbId}/${saved.season}/${saved.episode}`;
+      }
+      if (saved && saved.position > 0 && (type === "movie" ||
+          target.pathname === `/tv/${tmdbId}/${saved.season}/${saved.episode}`)) {
+        target.searchParams.set("progress", String(Math.floor(saved.position)));
+      }
+      setSrc(target.href);
+    };
+    void load();
+    return () => {
+      window.clearTimeout(fallback);
+      active = false;
+    };
+  }, [tmdbId, type, url, season, episode]);
+
+  useEffect(() => {
+    if (!src) return;
+    const parts = new URL(src).pathname.split("/");
+    let last = 0;
+    let pending: (() => void) | null = null;
+    const flush = () => {
+      if (!pending) return;
+      pending();
+      pending = null;
+      last = Date.now();
+    };
+    const receive = (message: MessageEvent) => {
+      if (message.origin !== "https://www.vidy.st" ||
+          !frame.current || message.source !== frame.current.contentWindow) return;
+      let data = message.data;
+      if (typeof data === "string") {
+        if (data.length > 4096) return;
+        try { data = JSON.parse(data); } catch { return; }
+      }
+      if (data?.type === "PLAYER_EVENT") data = data.data ?? data;
+      if (!["timeupdate", "pause", "ended"].includes(data?.event)) return;
+      const { currentTime, duration, event } = data;
+      if (!Number.isFinite(currentTime) || currentTime < 0 ||
+          !Number.isFinite(duration) || duration <= 0 || duration > 604800) return;
+      const item = {
+        tmdbId, mediaType: type, title: title.slice(0, 500),
+        season: type === "tv" ? Number(data.season ?? parts[3]) : null,
+        episode: type === "tv" ? Number(data.episode ?? parts[4]) : null,
+        position: event === "ended" ? duration : Math.min(currentTime, duration),
+        duration, updatedAt: Date.now(),
+      };
+      pending = () => { void recordPreview({ data: item }).catch(() => {}); };
+      if (event !== "timeupdate" || Date.now() - last >= 15000) flush();
+    };
+    window.addEventListener("message", receive);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("message", receive);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [src, tmdbId, type, title]);
+
+  if (!src) return null;
+  return (
+    <iframe
+      ref={frame}
+      src={src}
+      title={`Play ${title}`}
+      className="min-h-0 w-full flex-1 border-0 bg-black"
+      allow="encrypted-media; autoplay *; fullscreen *"
+      allowFullScreen
+    />
   );
 }

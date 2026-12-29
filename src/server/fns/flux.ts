@@ -3,7 +3,9 @@ import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { ApiResult } from "../schema/common";
-import { fluxDeviceTokens, fluxLinkCodes } from "../db/schema";
+import { savePlaybackProgress } from "../helpers/playback-progress";
+import { fluxPlaybackProgressItemSchema } from "../schema/flux";
+import { fluxDeviceTokens, fluxLinkCodes, fluxPlaybackProgress } from "../db/schema";
 import {
   generateFluxToken,
   hashFluxToken,
@@ -200,6 +202,50 @@ export const revokeFluxDeviceToken = createServerFn({ method: "POST" })
             ),
           );
         return ok({ revoked: true });
+      },
+    ),
+  );
+
+export const previewCheckpoint = createServerFn({ method: "POST" })
+  .validator(v.pick(fluxPlaybackProgressItemSchema, ["tmdbId", "mediaType"]))
+  .handler(({ data }) =>
+    authedFn(
+      { mode: "require", feature: "play-preview" },
+      data,
+      async ({ db, user }): Promise<ApiResult<{
+        position: number;
+        season: number | null;
+        episode: number | null;
+      } | null>> => {
+        const [row] = await db
+          .select({
+            position: fluxPlaybackProgress.position,
+            season: fluxPlaybackProgress.season,
+            episode: fluxPlaybackProgress.episode,
+          })
+          .from(fluxPlaybackProgress)
+          .where(and(
+            eq(fluxPlaybackProgress.userId, user.id),
+            eq(fluxPlaybackProgress.tmdbId, data.tmdbId),
+            eq(fluxPlaybackProgress.mediaType, data.mediaType),
+            eq(fluxPlaybackProgress.played, false),
+          ))
+          .limit(1);
+        return ok(row ?? null);
+      },
+    ),
+  );
+
+export const recordPreview = createServerFn({ method: "POST" })
+  .validator(fluxPlaybackProgressItemSchema)
+  .handler(({ data }) =>
+    authedFn(
+      { mode: "require", feature: "play-preview", rateLimit: WRITE_RATE_LIMIT },
+      data,
+      async ({ db, user }): Promise<ApiResult<boolean>> => {
+        const now = Date.now();
+        await savePlaybackProgress(db, user.id, data, Math.min(data.updatedAt ?? now, now + 60_000));
+        return ok(true);
       },
     ),
   );

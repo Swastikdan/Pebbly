@@ -25,6 +25,15 @@ require a click inside the frame.
 
 The app's computed primary color is converted to six-digit RGB hex and sent via
 Vidy's `color` query option when opening the player. Vidy documents accent color,
-not a separate light/dark theme option. Player messages are not consumed.
+not a separate light/dark theme option. Both the web dialog and Flux accept playback events only from the active Vidy
+frame and its exact origin. They sync position at most every 15 seconds during
+continuous playback and flush on pause, completion and close. A matching TMDB
+movie or episode resumes at its stored position until 95% completion.
+
+Flux uses a linked device bearer token to check GET /api/flux/playback and
+requests a URL by POST on each play. Both check the same Play Preview role
+and global switch. The token stays out of the iframe. Vidy URLs are public
+and can be reused outside the app. Restricting the underlying media would
+require enforcement by the provider.
 
 Reference: https://www.vidy.st/#docs
