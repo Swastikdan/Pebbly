@@ -20,6 +20,7 @@
     { "idx": 15, "version": "6", "when": 1791021018172, "tag": "0014_remove_video_playback_permissions", "breakpoints": true },
     { "idx": 16, "version": "6", "when": 1791100000000, "tag": "0015_clerk_deletion_retries", "breakpoints": true },
     { "idx": 17, "version": "6", "when": 1791200000000, "tag": "0016_flux_device_tokens", "breakpoints": true },
-    { "idx": 18, "version": "6", "when": 1796580000000, "tag": "0017_flux_link_codes", "breakpoints": true }
+    { "idx": 18, "version": "6", "when": 1796580000000, "tag": "0017_flux_link_codes", "breakpoints": true },
+    { "idx": 19, "version": "6", "when": 1798525000000, "tag": "0019_flux_playback_progress", "breakpoints": true }
   ]
 }
